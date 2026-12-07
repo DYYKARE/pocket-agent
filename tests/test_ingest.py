@@ -134,3 +134,14 @@ def test_broken_file_does_not_stop_ingest(config, docs):
     result = ingest.ingest(config, embed_fn=fake_embed)
     assert "broken.pdf" in result.failed
     assert sorted(result.added) == ["france.md", "sub/pets.txt"]
+
+
+def test_example_folder_ingests(tmp_path):
+    from pathlib import Path
+
+    from pocket_agent.config import AgentConfig
+
+    examples = Path(__file__).parent.parent / "examples" / "sample-docs"
+    config = AgentConfig(name="demo", folder=str(examples), model="m")
+    result = ingest.ingest(config, embed_fn=fake_embed)
+    assert len(result.added) == 3 and not result.failed
