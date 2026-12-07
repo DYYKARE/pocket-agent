@@ -229,4 +229,23 @@ def delete_agent(name: str) -> None:
     # Safety check: the folder must be directly inside the agents folder.
     if target.parent != root or not (target / "agent.yaml").exists():
         raise FileNotFoundError(f"No agent called {name!r}.")
+    release_database()
     shutil.rmtree(target)
+
+
+def release_database() -> None:
+    """Close the database files ChromaDB keeps open in this program.
+
+    Windows can't delete a file that is still open, so this must happen
+    before an agent's folder is removed.
+    """
+    import sys
+
+    if "chromadb" not in sys.modules:
+        return  # never opened in this program: nothing to close
+    import gc
+
+    from chromadb.api.client import SharedSystemClient
+
+    SharedSystemClient.clear_system_cache()  # stops the clients and their connections
+    gc.collect()  # let Python free anything that still points at them
