@@ -22,6 +22,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5"]
+# Optional: read scanned PDFs. Also needs the Tesseract program installed.
+ocr = ["pytesseract>=0.3", "pypdfium2>=4"]
 
 [project.scripts]
 pocket-agent = "pocket_agent.cli:app"

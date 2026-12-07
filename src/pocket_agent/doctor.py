@@ -11,9 +11,11 @@ from rich.table import Table
 from . import config as cfg
 from . import llm
 from .ingest import indexed_files, scan_changes
+from .readers import ocr_available
 from .ui import console
 
 OK, WARN, FAIL = "[green]✓[/green]", "[yellow]![/yellow]", "[red]✗[/red]"
+INFO = "[dim]–[/dim]"  # neutral: an optional extra that is not installed
 
 
 def run_doctor() -> bool:
@@ -48,6 +50,16 @@ def run_doctor() -> bool:
             row(OK, "Embedding models", ", ".join(embeds))
         else:
             row(FAIL, "Embedding models", "none installed. Fix: ollama pull nomic-embed-text")
+
+    # OCR is optional: without it, scanned PDFs just give no text (a hint, not a failure).
+    if ocr_available():
+        row(OK, "OCR (optional)", "scanned PDFs will be read")
+    else:
+        row(
+            INFO,
+            "OCR (optional)",
+            'not installed; scanned PDFs give no text. See "OCR" in docs/usage.md',
+        )
 
     names = cfg.list_agents()
     if not names:

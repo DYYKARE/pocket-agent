@@ -2,7 +2,7 @@
 
 The steps:
   1. iter_files()  - find the files we can read (skip hidden, binary, huge files)
-  2. read_file()   - get the text out of .txt / .md / .pdf / .docx
+  2. read_file()   - get the text out of each file (see readers.py)
   3. chunk_document() - cut text into pieces, following headings and
                      paragraphs so each piece is about one topic
   4. ingest()      - embed the pieces with Ollama and save them in ChromaDB,
@@ -11,28 +11,25 @@ The steps:
 
 from __future__ import annotations
 
-import csv
 import hashlib
 import json
 import os
 import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from html.parser import HTMLParser
 from pathlib import Path
 
 from . import llm
 from .config import AgentConfig
+from .readers import (  # noqa: F401  (re-exported: older code imports these from here)
+    CONTAINER_EXTENSIONS,
+    SUPPORTED_EXTENSIONS,
+    TEXT_EXTENSIONS,
+    html_to_markdown,
+    read_file,
+    table_to_text,
+)
 from .safety import is_inside
-
-# Plain text files we read as they are.
-TEXT_EXTENSIONS = {
-    ".txt", ".text", ".md", ".markdown", ".rst", ".org", ".log", ".tex",
-    ".json", ".yaml", ".yml", ".xml", ".ini", ".toml",
-}  # fmt: skip
-# Files that need some work to get the text out.
-SPECIAL_EXTENSIONS = {".pdf", ".docx", ".html", ".htm", ".csv", ".tsv"}
-SUPPORTED_EXTENSIONS = TEXT_EXTENSIONS | SPECIAL_EXTENSIONS
 
 # Rough rule of thumb: 1 token is about 0.75 English words.
 WORDS_PER_TOKEN = 0.75
@@ -78,7 +75,7 @@ def skip_reason(folder: Path, path: Path, max_bytes: int) -> str | None:
         return "not a file"
     if path.stat().st_size > max_bytes:
         return "too big"
-    if path.suffix.lower() not in {".pdf", ".docx"} and looks_binary(path):
+    if path.suffix.lower() not in CONTAINER_EXTENSIONS and looks_binary(path):
         return "binary"
     return None
 
@@ -87,118 +84,6 @@ def looks_binary(path: Path) -> bool:
     """A text file should not contain NUL bytes in its first few KB."""
     with open(path, "rb") as f:
         return b"\x00" in f.read(4096)
-
-
-# ---------------------------------------------------------------------------
-# 2. Reading files
-# ---------------------------------------------------------------------------
-
-
-def read_file(path: Path) -> list[tuple[int | None, str]]:
-    """Return the text of a file as a list of (page_number, text).
-
-    PDFs give one entry per page (pages counted from 1).
-    Other files give a single entry with page_number None.
-    """
-    suffix = path.suffix.lower()
-    if suffix in TEXT_EXTENSIONS:
-        return [(None, path.read_text(encoding="utf-8", errors="replace"))]
-    if suffix in {".html", ".htm"}:
-        return [(None, html_to_markdown(path.read_text(encoding="utf-8", errors="replace")))]
-    if suffix in {".csv", ".tsv"}:
-        return [(None, table_to_text(path, delimiter="\t" if suffix == ".tsv" else ","))]
-    if suffix == ".pdf":
-        from pypdf import PdfReader  # imported here so startup stays fast
-
-        reader = PdfReader(path)
-        return [(i + 1, page.extract_text() or "") for i, page in enumerate(reader.pages)]
-    if suffix == ".docx":
-        import docx
-
-        document = docx.Document(str(path))
-        lines = []
-        for paragraph in document.paragraphs:
-            # Turn Word headings into markdown headings, so chunking can use them.
-            style = paragraph.style.name if paragraph.style is not None else ""
-            level = style.removeprefix("Heading ").strip()
-            if style.startswith("Heading ") and level.isdigit() and paragraph.text.strip():
-                lines.append("#" * min(int(level), 6) + " " + paragraph.text.strip())
-            else:
-                lines.append(paragraph.text)
-        return [(None, "\n\n".join(lines))]
-    raise ValueError(f"Unsupported file type: {path.suffix}")
-
-
-class _HTMLText(HTMLParser):
-    """Collects the visible text of a web page, keeping headings and paragraphs."""
-
-    BLOCKS = {"p", "div", "br", "li", "tr", "section", "article", "table", "ul", "ol"}
-    SKIP = {"script", "style", "noscript", "head", "svg"}
-
-    def __init__(self):
-        super().__init__()
-        self.parts: list[str] = []
-        self.skipping = 0
-
-    def handle_starttag(self, tag, attrs):
-        if tag in self.SKIP:
-            self.skipping += 1
-        elif tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
-            self.parts.append("\n\n" + "#" * int(tag[1]) + " ")
-        elif tag in self.BLOCKS:
-            self.parts.append("\n\n")
-        elif tag in {"td", "th"}:
-            self.parts.append(" | ")
-
-    def handle_endtag(self, tag):
-        if tag in self.SKIP:
-            self.skipping = max(0, self.skipping - 1)
-        elif tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
-            self.parts.append("\n\n")
-
-    def handle_data(self, data):
-        if not self.skipping:
-            # Keep one space at the edges: "the <b>oil</b> weekly" -> "the oil weekly"
-            lead = " " if data[:1].isspace() else ""
-            tail = " " if data[-1:].isspace() else ""
-            self.parts.append(lead + " ".join(data.split()) + tail)
-
-
-def html_to_markdown(html: str) -> str:
-    """The readable text of an HTML page, with <h1>.. turned into # headings."""
-    parser = _HTMLText()
-    parser.feed(html)
-    text = "".join(parser.parts)
-    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.splitlines()]
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
-
-
-def table_to_text(path: Path, delimiter: str = ",", rows_per_paragraph: int = 10) -> str:
-    """A spreadsheet as text: every row says which column each value is from.
-
-    name,price          ->   name: Pump A | price: 120
-    Pump A,120
-
-    so a chunk from the middle of a big table still makes sense on its own.
-    """
-    with open(path, encoding="utf-8", errors="replace", newline="") as f:
-        rows = [row for row in csv.reader(f, delimiter=delimiter) if any(c.strip() for c in row)]
-    if not rows:
-        return ""
-    header, body = rows[0], rows[1:]
-    lines = []
-    for row in body:
-        cells = [
-            f"{header[i] if i < len(header) else f'column {i + 1}'}: {value.strip()}"
-            for i, value in enumerate(row)
-            if value.strip()
-        ]
-        lines.append(" | ".join(cells))
-    paragraphs = [
-        "\n".join(lines[i : i + rows_per_paragraph])
-        for i in range(0, len(lines), rows_per_paragraph)
-    ]
-    return "\n\n".join(paragraphs) if paragraphs else " | ".join(header)
 
 
 # ---------------------------------------------------------------------------
@@ -238,7 +123,7 @@ class Piece:
 
 # Files whose "# headings" we follow when chunking (docx and html headings
 # are turned into markdown headings when reading them).
-MARKDOWN_TYPES = {".md", ".markdown", ".docx", ".html", ".htm"}
+MARKDOWN_TYPES = {".md", ".markdown", ".docx", ".html", ".htm", ".xlsx", ".pptx", ".odt", ".epub"}
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 
 
