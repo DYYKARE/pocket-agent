@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+
+# Local agent data (normally lives in ~/.pocket-agent/, outside the repo)
+.pocket-agent/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
