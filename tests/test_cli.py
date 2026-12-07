@@ -147,7 +147,7 @@ def test_doctor(fake_ollama, docs):
 
 def test_doctor_reports_ollama_down(ollama_down):
     result = runner.invoke(app, ["doctor"])
-    assert result.exit_code == 1 and "not reachable" in result.output
+    assert result.exit_code == 1 and "Can't reach Ollama" in result.output
 
 
 def test_list_ask_update_delete(fake_ollama, docs):

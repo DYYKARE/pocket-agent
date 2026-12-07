@@ -80,3 +80,13 @@ def make_pdf(path, pages):
         out += f"{offset:010d} 00000 n \n".encode()
     out += f"trailer\n<</Size {len(objects) + 1}/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF\n".encode()
     path.write_bytes(out)
+
+
+@pytest.fixture(autouse=True)
+def default_model_server():
+    """Every test starts talking to (fake) Ollama, whatever the last test chose."""
+    from pocket_agent import llm
+
+    llm.connect("ollama", "")
+    yield
+    llm.connect("ollama", "")

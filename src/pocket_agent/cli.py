@@ -10,7 +10,7 @@ import typer
 from rich.markup import escape
 from rich.table import Table
 
-from . import __version__
+from . import __version__, llm
 from . import config as cfg
 from .ingest import indexed_files, scan_changes
 from .ui import (
@@ -31,10 +31,12 @@ app = typer.Typer(
 
 def load_or_exit(name: str) -> cfg.AgentConfig:
     try:
-        return cfg.load_config(name)
+        config = cfg.load_config(name)
     except (FileNotFoundError, ValueError) as error:
         console.print(f"[red]✗[/red] {error}")
         raise typer.Exit(1) from None
+    llm.use_config(config)  # Ollama, or the server named in agent.yaml
+    return config
 
 
 def make_agent(config: cfg.AgentConfig):
@@ -50,10 +52,18 @@ def make_agent(config: cfg.AgentConfig):
 def new(
     folder: str = typer.Argument(None, help="Folder with your files (asked if missing)."),
     name: str = typer.Option(None, "--name", "-n", help="Agent name (default: from folder)."),
-    template: str = typer.Option(None, "--template", "-t", help="qa, notes or manual."),
+    template: str = typer.Option(None, "--template", "-t", help="qa, notes, manual or clinic."),
     instructions: str = typer.Option(None, "--instructions", help="Your own instructions."),
-    model: str = typer.Option(None, "--model", "-m", help="Ollama chat model to use."),
+    model: str = typer.Option(None, "--model", "-m", help="Chat model to use."),
     tools: bool = typer.Option(None, "--tools/--no-tools", help="Let the agent use tools."),
+    provider: str = typer.Option(
+        None, "--provider", help="ollama (default) or openai (LM Studio, llama.cpp, ...)."
+    ),
+    base_url: str = typer.Option(
+        None,
+        "--base-url",
+        help="Server address for --provider openai, e.g. http://localhost:1234/v1",
+    ),
     yes: bool = typer.Option(False, "--yes", "-y", help="Use defaults, don't ask anything."),
 ) -> None:
     """Create a new agent: a short wizard, or fully from options (with --yes)."""
@@ -66,6 +76,8 @@ def new(
         instructions=instructions,
         model=model,
         tools=tools,
+        provider=provider,
+        base_url=base_url,
         yes=yes,
     )
     try:

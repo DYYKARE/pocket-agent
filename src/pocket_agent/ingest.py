@@ -243,7 +243,11 @@ def reset_collection(config: AgentConfig):
 
 def index_settings(config: AgentConfig) -> str:
     """Everything that changes how chunks look. If it changes, re-embed all."""
-    return f"v{INDEX_VERSION}|{config.embed_model}|{config.chunk_size}|{config.chunk_overlap}"
+    settings = f"v{INDEX_VERSION}|{config.embed_model}|{config.chunk_size}|{config.chunk_overlap}"
+    if config.provider != "ollama":
+        # Another server may compute different vectors for the same model name.
+        settings += f"|{config.provider}"
+    return settings
 
 
 def load_index(config: AgentConfig) -> dict:
@@ -351,6 +355,7 @@ def ingest(
     (the CLI uses it for the progress bar).
     """
     if embed_fn is None:
+        llm.use_config(config)  # Ollama or an OpenAI-style server
 
         def embed_fn(texts):
             return llm.embed(texts, config.embed_model, kind="document")

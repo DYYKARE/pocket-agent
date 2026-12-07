@@ -102,6 +102,7 @@ class Agent:
         rerank_fn: RerankFn | None = None,
     ):
         self.config = config
+        llm.use_config(config)  # which model server to talk to
         options = {"num_ctx": config.context_window, "temperature": config.temperature}
         # The real Ollama functions are used unless the tests pass fakes.
         self.embed_fn = embed_fn or (

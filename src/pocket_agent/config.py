@@ -145,6 +145,8 @@ class AgentConfig:
     context_window: int = 8192  # tokens the model may read at once (Ollama's num_ctx)
     temperature: float = 0.2  # low = factual and steady, high = creative
     rerank: bool = False  # let the model re-sort the passages before answering (slower)
+    provider: str = "ollama"  # "ollama", or "openai" for LM Studio / llama.cpp (see llm.py)
+    base_url: str = ""  # server address for provider "openai", e.g. http://localhost:1234/v1
 
     def validate(self) -> None:
         """Raise ValueError if something in the settings is wrong."""
@@ -157,6 +159,8 @@ class AgentConfig:
                 f"Invalid permission {self.permission!r}: choose one of {PERMISSION_LEVELS}. "
                 "(There is no delete permission in v0.1.)"
             )
+        if self.provider not in ("ollama", "openai"):
+            raise ValueError(f"Invalid provider {self.provider!r}: choose 'ollama' or 'openai'.")
         if self.chunk_overlap >= self.chunk_size:
             raise ValueError("chunk_overlap must be smaller than chunk_size.")
 

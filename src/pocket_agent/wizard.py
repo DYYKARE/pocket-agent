@@ -43,6 +43,8 @@ class Answers:
     instructions: str | None = None  # own instructions = "custom" template
     model: str | None = None
     tools: bool | None = None
+    provider: str | None = None  # None = Ollama (or POCKET_AGENT_PROVIDER)
+    base_url: str | None = None  # for provider "openai"
     yes: bool = False  # take the default for every question that is left
 
 
@@ -52,10 +54,20 @@ def run_wizard(given: Answers | None = None) -> AgentConfig | None:
     if not given.yes:
         console.print(Panel("Let's create a local AI agent. Press Ctrl+C at any time to cancel."))
 
+    # Which model server? Ollama unless --provider (or POCKET_AGENT_PROVIDER) says otherwise.
+    default_provider, default_url = llm.current()
+    provider = given.provider or default_provider
+    base_url = given.base_url if given.base_url is not None else default_url
+    if provider == "ollama":
+        base_url = ""  # Ollama's address comes from OLLAMA_HOST
+    try:
+        llm.connect(provider, base_url)
+    except ValueError as error:
+        raise WizardError(str(error)) from None
     try:
         installed = llm.list_models()
     except Exception:
-        raise WizardError(llm.OLLAMA_DOWN) from None
+        raise WizardError(llm.down_message()) from None
 
     # Searching needs an embedding model; get one first if there is none.
     embed_model = pick_embedding_model(installed) or offer_embedding_model(given.yes)
@@ -83,6 +95,8 @@ def run_wizard(given: Answers | None = None) -> AgentConfig | None:
         template=template,
         system_prompt=system_prompt,
         tools=tools,
+        provider=provider,
+        base_url=base_url,
     )
 
     # Step 5: confirm
@@ -116,6 +130,11 @@ def pick_embedding_model(installed: list[str]) -> str | None:
 
 def offer_embedding_model(yes: bool) -> str:
     model, size = llm.RECOMMENDED_EMBED_MODEL
+    if not llm.can_pull():
+        raise WizardError(
+            "The server has no embedding model loaded (a model with 'embed' in its name).\n"
+            "  Fix: load one, e.g. nomic-embed-text, then try again."
+        )
     console.print("To search your files, pocket-agent needs a small [bold]embedding model[/bold].")
     if yes or Confirm.ask(f"Download {model} ({size}) now?", default=True):
         if pull_with_progress(model):
@@ -129,15 +148,22 @@ def ask_model(given: Answers, installed: list[str]) -> str:
     if given.model:  # named on the command line
         if llm.normalize(given.model) in {llm.normalize(m) for m in installed}:
             return given.model
-        if given.yes or Confirm.ask(f"{given.model} isn't downloaded yet. Download it now?"):
+        if llm.can_pull() and (
+            given.yes or Confirm.ask(f"{given.model} isn't downloaded yet. Download it now?")
+        ):
             if pull_with_progress(given.model):
                 return given.model
-        raise WizardError(f"Model '{given.model}' is not pulled.\n  Fix: ollama pull {given.model}")
+        raise WizardError(
+            f"Model '{given.model}' is not available.\n  Fix: {llm.missing_fix(given.model)}"
+        )
 
     if chat_models:
         if given.yes:
             return chat_models[0]
         return ask_choice("[bold]4.[/bold] Which model should the agent use?", chat_models)
+
+    if not llm.can_pull():
+        raise WizardError("The server has no chat model loaded.\n  Fix: load one, then try again.")
 
     # Nothing installed yet: suggest a few good ones and download the choice.
     console.print("You don't have a chat model yet. Pick one to download:")

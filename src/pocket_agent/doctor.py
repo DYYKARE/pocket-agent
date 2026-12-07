@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import sys
 
 from rich.markup import escape
@@ -32,24 +31,7 @@ def run_doctor() -> bool:
     version = sys.version.split()[0]
     row(OK if sys.version_info >= (3, 10) else FAIL, "Python", version)
 
-    host = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
-    try:
-        installed = llm.list_models()
-    except Exception:
-        installed = None
-        row(FAIL, "Ollama", f"not reachable at {host}. Start the Ollama app or run `ollama serve`.")
-    if installed is not None:
-        row(OK, "Ollama", f"running at {host}")
-        chats = [m for m in installed if not llm.is_embedding_model(m)]
-        embeds = [m for m in installed if llm.is_embedding_model(m)]
-        if chats:
-            row(OK, "Chat models", ", ".join(chats))
-        else:
-            row(FAIL, "Chat models", "none installed. Fix: ollama pull llama3.2")
-        if embeds:
-            row(OK, "Embedding models", ", ".join(embeds))
-        else:
-            row(FAIL, "Embedding models", "none installed. Fix: ollama pull nomic-embed-text")
+    installed = check_server(row)
 
     # OCR is optional: without it, scanned PDFs just give no text (a hint, not a failure).
     if ocr_available():
@@ -64,8 +46,10 @@ def run_doctor() -> bool:
     names = cfg.list_agents()
     if not names:
         row(WARN, "Agents", "none yet. Create one with: pocket-agent new")
+    default = llm.current()
     for name in names:
-        check_agent(name, installed, row)
+        check_agent(name, installed, default, row)
+    llm.connect(*default)
 
     console.print(table)
     if healthy:
@@ -75,13 +59,46 @@ def run_doctor() -> bool:
     return healthy
 
 
-def check_agent(name: str, installed: list[str] | None, row) -> None:
+def check_server(row) -> list[str] | None:
+    """Check the model server in use. Returns its models, or None if unreachable."""
+    label = "Model server" if llm.current()[0] == "openai" else "Ollama"
+    try:
+        installed = llm.list_models()
+    except Exception:
+        row(FAIL, label, llm.down_message())
+        return None
+    row(OK, label, f"running: {llm.server_label()}")
+    if llm.is_remote():
+        row(WARN, "Privacy", "the model server is on another computer: your documents go there")
+    chats = [m for m in installed if not llm.is_embedding_model(m)]
+    embeds = [m for m in installed if llm.is_embedding_model(m)]
+    if chats:
+        row(OK, "Chat models", ", ".join(chats))
+    else:
+        row(FAIL, "Chat models", f"none installed. Fix: {llm.missing_fix('llama3.2')}")
+    if embeds:
+        row(OK, "Embedding models", ", ".join(embeds))
+    else:
+        row(FAIL, "Embedding models", f"none installed. Fix: {llm.missing_fix('nomic-embed-text')}")
+    return installed
+
+
+def check_agent(name: str, installed: list[str] | None, default: tuple, row) -> None:
     label = f"Agent '{name}'"
     try:
         config = cfg.load_config(name)
     except Exception as error:
         row(FAIL, label, f"broken agent.yaml: {error}")
         return
+
+    llm.use_config(config)
+    if llm.current() != default:
+        # This agent uses another server (e.g. LM Studio): ask that one.
+        try:
+            installed = llm.list_models()
+        except Exception:
+            row(FAIL, label, llm.down_message())
+            return
 
     if not config.folder_path.is_dir():
         row(FAIL, label, f"folder is missing: {config.folder}")
@@ -94,7 +111,7 @@ def check_agent(name: str, installed: list[str] | None, row) -> None:
             if llm.normalize(m) not in {llm.normalize(i) for i in installed}
         ]
         if missing:
-            fixes = "; ".join(f"ollama pull {m}" for m in missing)
+            fixes = "; ".join(llm.missing_fix(m) for m in missing)
             row(FAIL, label, f"model not installed. Fix: {fixes}")
             return
 

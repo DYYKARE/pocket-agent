@@ -30,24 +30,27 @@ def is_interactive() -> bool:
 
 
 def ensure_ollama_ready(*models: str, offer_pull: bool | None = None) -> bool:
-    """Make sure Ollama runs and the models are there.
+    """Make sure the model server (usually Ollama) runs and the models are there.
 
     If a model is missing and someone is at the keyboard, offer to download
-    it right away. Otherwise print the exact command that fixes it.
+    it right away (Ollama only). Otherwise print what fixes it.
     """
     missing = llm.missing_models(*models)
     if missing is None:
-        console.print(f"[red]✗[/red] {llm.OLLAMA_DOWN}")
+        console.print(f"[red]✗[/red] {llm.down_message()}")
         return False
     if offer_pull is None:
         offer_pull = is_interactive()
+    offer_pull = offer_pull and llm.can_pull()
     for model in missing:
         if offer_pull and Confirm.ask(
             f"Model [bold]{model}[/bold] isn't downloaded yet. Download it now?", default=True
         ):
             if pull_with_progress(model):
                 continue
-        console.print(f"[red]✗[/red] Model '{model}' is not pulled.\n  Fix: ollama pull {model}")
+        console.print(
+            f"[red]✗[/red] Model '{model}' is not available.\n  Fix: {llm.missing_fix(model)}"
+        )
         return False
     return True
 

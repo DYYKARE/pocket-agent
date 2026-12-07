@@ -1,30 +1,112 @@
-"""A thin wrapper around the `ollama` Python package.
+"""Every call to a model goes through this file.
 
-Keeping every Ollama call in one small file makes the rest of the code
-easier to read, and lets the tests swap these functions for fakes
-(so the tests run without Ollama installed).
+Two kinds of model servers are supported ("providers"):
 
-Ollama's address can be changed with the OLLAMA_HOST environment variable
-(default: http://localhost:11434). The `ollama` package reads it for us.
+  ollama   the default. Uses the `ollama` package. Its address can be
+           changed with OLLAMA_HOST (default http://localhost:11434).
+  openai   any server with an OpenAI-style API, like LM Studio or the
+           llama.cpp server (see openai_compat.py). Set `provider: openai`
+           and `base_url` in agent.yaml.
+
+Which one is used is set once with connect() (the CLI does this after
+loading an agent). Keeping every model call in one small file makes the
+rest of the code easier to read, and lets the tests swap these functions
+for fakes (so the tests run without any model server).
 """
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 
 import ollama
 
+from . import openai_compat
+
+PROVIDERS = ("ollama", "openai")
+
+# The server in use. Defaults can come from environment variables, so
+# `pocket-agent new` and `doctor` can be pointed at LM Studio too.
+_provider = os.environ.get("POCKET_AGENT_PROVIDER", "ollama")
+_base_url = os.environ.get("POCKET_AGENT_BASE_URL", "")
+
+
+def connect(provider: str = "ollama", base_url: str = "") -> None:
+    """Choose the model server for the following calls."""
+    global _provider, _base_url
+    if provider not in PROVIDERS:
+        raise ValueError(f"Unknown provider {provider!r}: choose one of {PROVIDERS}.")
+    _provider, _base_url = provider, base_url
+
+
+def use_config(config) -> None:
+    """Connect to the server an agent's settings name."""
+    connect(config.provider, config.base_url)
+
+
+def current() -> tuple[str, str]:
+    """(provider, base_url) in use right now."""
+    return _provider, _base_url
+
+
+def _openai() -> bool:
+    return _provider == "openai"
+
+
+def _url() -> str:
+    return _base_url or openai_compat.DEFAULT_BASE_URL
+
+
+def can_pull() -> bool:
+    """Only Ollama can download models for us."""
+    return not _openai()
+
+
+def server_label() -> str:
+    """A short name for the server, for messages."""
+    if _openai():
+        return f"model server at {_url()}"
+    return f"Ollama at {os.environ.get('OLLAMA_HOST', 'http://localhost:11434')}"
+
+
+def is_remote() -> bool:
+    """True if documents would be sent to another computer."""
+    if _openai():
+        return not openai_compat.is_local(_url())
+    return not openai_compat.is_local(os.environ.get("OLLAMA_HOST", "http://localhost:11434"))
+
+
+def down_message() -> str:
+    if _openai():
+        return (
+            f"Can't reach the model server at {_url()}. Is it running?\n"
+            "  Fix: start the server in LM Studio (Developer tab) or run llama-server, "
+            "and check base_url in agent.yaml."
+        )
+    return OLLAMA_DOWN
+
+
+def missing_fix(model: str) -> str:
+    """How to get a missing model."""
+    if _openai():
+        return f"load '{model}' in LM Studio (or start llama-server with it)"
+    return f"ollama pull {model}"
+
 
 def normalize(model: str) -> str:
     """'llama3.2' and 'llama3.2:latest' are the same model in Ollama."""
+    if _openai():
+        return model  # other servers use the names exactly as listed
     return model if ":" in model else f"{model}:latest"
 
 
 def list_models() -> list[str]:
     """Names of the models already pulled into Ollama.
 
-    Raises ConnectionError if Ollama is not running.
+    Raises ConnectionError if the server is not running.
     """
+    if _openai():
+        return openai_compat.list_models(_url())
     response = ollama.list()
     return sorted(m.model for m in response.models if m.model)
 
@@ -58,8 +140,8 @@ def check_ollama(*models: str) -> list[str]:
     """
     missing = missing_models(*models)
     if missing is None:
-        return [OLLAMA_DOWN]
-    return [f"Model '{m}' is not pulled.\n  Fix: ollama pull {m}" for m in missing]
+        return [down_message()]
+    return [f"Model '{m}' is not available.\n  Fix: {missing_fix(m)}" for m in missing]
 
 
 # Some embedding models search much better when told whether a text is a
@@ -74,7 +156,8 @@ EMBED_PREFIXES: dict[str, tuple[str, str]] = {
 
 def embed_prefix(model: str, kind: str) -> str:
     for name, (doc_prefix, query_prefix) in EMBED_PREFIXES.items():
-        if model.startswith(name):
+        # "in", not "startswith": LM Studio calls it text-embedding-nomic-embed-text-v1.5
+        if name in model:
             return query_prefix if kind == "query" else doc_prefix
     return ""
 
@@ -87,6 +170,8 @@ def embed(texts: list[str], model: str, kind: str = "document") -> list[list[flo
     if not texts:
         return []
     prefix = embed_prefix(model, kind)
+    if _openai():
+        return openai_compat.embed(_url(), model, [prefix + t for t in texts])
     response = ollama.embed(model=model, input=[prefix + t for t in texts])
     return [list(v) for v in response.embeddings]
 
@@ -98,6 +183,9 @@ def chat_stream(model: str, messages: list[dict], options: dict | None = None) -
     without it Ollama may silently cut off the start of a long prompt
     (which is where the documents are!).
     """
+    if _openai():
+        yield from openai_compat.chat_stream(_url(), model, messages, options)
+        return
     for part in ollama.chat(model=model, messages=messages, stream=True, options=options):
         text = part.message.content
         if text:
@@ -106,6 +194,8 @@ def chat_stream(model: str, messages: list[dict], options: dict | None = None) -
 
 def chat_once(model: str, messages: list[dict], options: dict | None = None) -> str:
     """One non-streaming chat call; returns the whole reply text."""
+    if _openai():
+        return openai_compat.chat_once(_url(), model, messages, options)
     response = ollama.chat(model=model, messages=messages, options=options)
     return response.message.content or ""
 
@@ -119,6 +209,14 @@ def chat_with_tools(
 
     Raises ToolsNotSupported if the model can't use tools.
     """
+    if _openai():
+        try:
+            return openai_compat.chat_with_tools(_url(), model, messages, tools, options)
+        except openai_compat.ServerError as error:
+            # LM Studio / llama.cpp answer 400 or 500 with a message about tools.
+            if error.status in (400, 422, 500, 501) and "tool" in error.body.lower():
+                raise ToolsNotSupported(str(error)) from error
+            raise
     try:
         response = ollama.chat(model=model, messages=messages, tools=tools, options=options)
     except ollama.ResponseError as error:
@@ -138,6 +236,8 @@ def pull(model: str, on_progress=None) -> None:
 
     on_progress(status, completed_bytes, total_bytes) is called as it goes.
     """
+    if _openai():
+        raise RuntimeError(f"Can't download models from this server: {missing_fix(model)}.")
     for update in ollama.pull(model, stream=True):
         if on_progress:
             on_progress(update.status or "", update.completed or 0, update.total or 0)
