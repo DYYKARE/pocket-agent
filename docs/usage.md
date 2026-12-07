@@ -1,6 +1,6 @@
 # Usage guide
 
-This guide assumes `pocket-agent` is installed and Ollama is running. See [installation.md](installation.md). For every option, see [api.md](api.md).
+This guide assumes `pocket-agent` is installed and Ollama is running (or another model server, see [section 7](#7-use-lm-studio-or-llamacpp-instead-of-ollama)). See [installation.md](installation.md). For every option, see [api.md](api.md).
 
 ## 1. Create an agent
 
@@ -23,6 +23,7 @@ pocket-agent new ~/Documents/manuals --template manual --yes
 | `qa` | Direct answers from documents (default) |
 | `notes` | Summaries and explanations of personal notes |
 | `manual` | Technical manuals: step-by-step procedures, exact values, safety warnings |
+| `clinic` | Staff questions about a clinic's own protocols, procedures and policies; never diagnoses, points to emergency services first |
 | `--instructions "..."` | Your own system prompt |
 
 ## 2. Ask questions
@@ -50,6 +51,14 @@ One-shot, for scripts:
 pocket-agent ask manuals "What is the maximum oil pressure?"
 ```
 
+In the browser:
+
+```bash
+pocket-agent web manuals
+```
+
+The page opens at `http://127.0.0.1:8765/`. It is reachable only from this computer, and other websites can't send it questions: each page load carries a secret token, and requests for any other host name are refused.
+
 ## 3. Keep the index current
 
 `update` processes only new, changed and deleted files:
@@ -72,8 +81,9 @@ Edit `~/.pocket-agent/agents/<name>/agent.yaml`:
 
 ```yaml
 tools: true
-permission: read      # search_files, read_file
-# permission: write   # also write_note (creates new .md files, never overwrites)
+permission: read       # search_files, read_file
+# permission: write    # also write_note (creates new .md files, never overwrites)
+# permission: modify   # also append_to_file (asks you before every change)
 ```
 
 With tools enabled, the model can search the folder by keyword or open a whole file before answering. Each call appears in the chat as `tool: read_file(path=...) ✓` (or `✗ denied`). To review what happened later:
@@ -83,6 +93,14 @@ pocket-agent log manuals
 ```
 
 If the model doesn't support tool calling, the agent prints `this model can't use tools, answering without them` and continues with normal retrieval.
+
+With `modify`, the model can add text to the end of an existing text file, such as a to-do list or a logbook. Each time, the chat shows what would be added and waits for your answer (default: no):
+
+```text
+Allow? append_to_file: add "- order new filter (pump B)" to the end of todo.md [y/n] (n):
+```
+
+When nobody can answer (`ask` in a script, or the web UI), the change is refused.
 
 ## 5. Tune answer quality
 
@@ -95,23 +113,92 @@ All settings live in `agent.yaml`:
 | `keyword_search` | `true` | Exact-word matching for names, codes and numbers |
 | `context_window` | `8192` | Lower it (e.g. `4096`) on low-memory machines; passages are trimmed to fit |
 | `temperature` | `0.2` | Higher values give more varied wording |
+| `rerank` | `false` | The chat model re-sorts the passages before answering. Often better passage choice, one extra model call per question |
 | `chunk_size` / `chunk_overlap` | `500` / `50` | Changing them rebuilds the index on the next update |
 | `embed_model` | `nomic-embed-text` | Changing it rebuilds the index on the next update |
 | `max_file_mb` | `20.0` | Larger files are skipped |
 
-Use `/sources` before and after a change to see its effect on retrieval.
+Use `/sources` before and after a change to see its effect on one question, and `eval` (next section) to see it on many.
+
+## 6. Measure retrieval quality
+
+Write down questions you know the answers to:
+
+```yaml
+- question: How often should I descale the coffee machine?
+  expect_source: coffee-machine-manual.md › BrewMate 300 — User Manual › Descaling
+  expect_answer: 2 months          # optional, checked with --answers
+- question: What is the capital of Peru?
+  expect_not_found: true            # nothing in the files should match
+```
+
+`expect_source` matches any part of a source label, case-insensitively, so `Descaling` or `coffee-machine-manual.md` is enough. It can also be a list, and any match counts.
+
+```bash
+pocket-agent eval manuals questions.yaml
+```
+
+The table shows, for each question, the rank of the expected passage (or `missed`), followed by the hit rate and MRR. Run it before and after changing `max_distance`, `top_k`, `chunk_size`, `rerank` or the embedding model. `--answers` also asks the chat model, which is slower. A complete example for the sample folder is in `examples/sample-questions.yaml`.
+
+## 7. Use LM Studio or llama.cpp instead of Ollama
+
+Any server with an OpenAI-style API (`/v1/models`, `/v1/embeddings`, `/v1/chat/completions`) works.
+
+| Server | Start it | `--base-url` |
+|---|---|---|
+| LM Studio | Load a chat model and an embedding model, then start the server in the Developer tab | `http://localhost:1234/v1` |
+| llama.cpp | `llama-server -m model.gguf --embeddings --port 8080` | `http://localhost:8080/v1` |
+
+```bash
+pocket-agent new ~/Documents/manuals --provider openai --base-url http://localhost:1234/v1 --yes
+```
+
+This saves `provider: openai` and `base_url` in `agent.yaml`. Every command then uses that server. pocket-agent can't download models from these servers, and `context_window` isn't sent to them: set the context size in the server itself. If the address is not on this computer, `doctor` warns you, because your documents would be sent there. For llama.cpp, which serves one model, set `embed_model` in `agent.yaml` to the name the server lists.
+
+## 8. Move an agent to another computer
+
+```bash
+pocket-agent export manuals manuals.zip
+```
+
+On the other computer, with the same documents copied somewhere:
+
+```bash
+pocket-agent import manuals.zip --folder ~/Documents/manuals
+```
+
+Nothing is re-embedded. The zip holds the settings and the search index but not your documents. The index does contain the text of every passage, though, so treat the zip as being as private as the documents.
 
 ## Supported files
 
 | Extensions | Notes |
 |---|---|
-| `.pdf` | Text layer only; scanned pages without text yield nothing. Sources include page numbers |
+| `.pdf` | Sources include page numbers. Scanned pages are read with OCR if it's installed (see below) |
 | `.docx` | Word headings become sections |
+| `.xlsx` | Each sheet is a section; every value is labelled with its column name |
+| `.pptx` | Each slide is a "page"; the slide title is its heading |
+| `.odt` | Headings become sections |
+| `.epub` | Chapters in reading order; the table of contents is skipped |
 | `.html`, `.htm` | Scripts and styles are dropped; `<h1>`–`<h6>` become sections |
 | `.csv`, `.tsv` | Every value is labelled with its column name |
 | `.md`, `.markdown`, `.txt`, `.text`, `.rst`, `.org`, `.log`, `.tex`, `.json`, `.yaml`, `.yml`, `.xml`, `.ini`, `.toml` | Read as text; markdown headings become sections |
 
-These are skipped: hidden files and folders, other extensions, files over `max_file_mb`, text files with NUL bytes, and symlinks pointing outside the folder.
+These are skipped: hidden files and folders, other extensions, files over `max_file_mb`, text files with NUL bytes, and symlinks pointing outside the folder. Files that give no text at all are listed after indexing as `No text found in <file>`.
+
+### OCR
+
+Scanned PDFs are images, so they have no text to read. To read them:
+
+1. Install the [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) program, for example with `sudo apt install tesseract-ocr` or `brew install tesseract`.
+2. Install the OCR extra into the same environment as pocket-agent:
+
+   ```bash
+   pip install "pocket-agent[ocr] @ git+https://github.com/antwnakys/pocket-agent.git"
+   ```
+
+3. Check that `pocket-agent doctor` shows `OCR (optional) ✓`, then run `pocket-agent update <name>`. PDFs that gave no text before are read again; nothing else is re-embedded.
+
+Only pages without a text layer go through OCR. It takes a few seconds per page.
 
 ## Edge cases
 
@@ -129,7 +216,10 @@ These are skipped: hidden files and folders, other extensions, files over `max_f
 | `No agent called '<name>'.` | Typo, or a different `POCKET_AGENT_HOME` | `pocket-agent list` |
 | `Folder not found: <path>` | Document folder moved | Fix `folder:` in `agent.yaml` |
 | `Please pick a more specific folder` | Home directory or drive root chosen | Choose a subfolder |
-| `Unknown template '<x>'` | Invalid `--template` | Use `qa`, `notes`, `manual`, or `--instructions` |
+| `Unknown template '<x>'` | Invalid `--template` | Use `qa`, `notes`, `manual`, `clinic`, or `--instructions` |
+| `Can't reach the model server at <url>` | LM Studio / llama.cpp server not started, or wrong `base_url` | Start the server; fix `base_url` in `agent.yaml` |
+| `Can't use port 8765` | Another program (or another `web`) uses the port | `pocket-agent web <name> --port 8766` |
+| `An agent called '<name>' already exists` | `import` of an agent you already have | `--name <other>` |
 
 For anything else, run:
 

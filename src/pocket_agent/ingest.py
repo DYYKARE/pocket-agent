@@ -19,7 +19,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import llm
+from . import llm, readers
 from .config import AgentConfig
 from .readers import (  # noqa: F401  (re-exported: older code imports these from here)
     CONTAINER_EXTENSIONS,
@@ -260,6 +260,16 @@ def load_index(config: AgentConfig) -> dict:
     return {"settings": "", "files": {}}  # nothing yet (or an old format)
 
 
+def waits_for_ocr(entry: dict, rel: str) -> bool:
+    """A PDF that gave no text before OCR was installed: read it again now."""
+    return (
+        rel.lower().endswith(".pdf")
+        and entry.get("no_text", False)
+        and not entry.get("ocr", False)
+        and readers.ocr_available()
+    )
+
+
 def indexed_files(config: AgentConfig) -> dict:
     return load_index(config)["files"]
 
@@ -296,7 +306,11 @@ def scan_changes(config: AgentConfig) -> Changes:
         stat = path.stat()
         if rel not in old:
             changes.new.append(rel)
-        elif old[rel]["mtime"] != stat.st_mtime or old[rel]["size"] != stat.st_size:
+        elif (
+            old[rel]["mtime"] != stat.st_mtime
+            or old[rel]["size"] != stat.st_size
+            or waits_for_ocr(old[rel], rel)
+        ):
             changes.changed.append(rel)
     changes.deleted = [rel for rel in old if rel not in seen]
     return changes
@@ -382,16 +396,18 @@ def ingest(
         rel = path.relative_to(folder).as_posix()  # e.g. "notes/week1.md"
         stat = path.stat()
         old = old_index.get(rel)
+        retry = old is not None and waits_for_ocr(old, rel)  # OCR was installed since
 
         # Quick check first: same size and modification time -> unchanged.
-        if old and old["mtime"] == stat.st_mtime and old["size"] == stat.st_size:
+        if old and not retry and old["mtime"] == stat.st_mtime and old["size"] == stat.st_size:
             new_index[rel] = old
             result.unchanged += 1
         else:
             digest = file_hash(path)
-            if old and old["sha256"] == digest:
+            if old and not retry and old["sha256"] == digest:
                 # Touched but the content is the same: no need to re-embed.
                 result.unchanged += 1
+                chunks = None
             else:
                 try:
                     chunks = _embed_file(collection, path, rel, config, embed_fn)
@@ -403,9 +419,14 @@ def ingest(
                         on_progress(rel, done, len(files))
                     continue
                 (result.updated if old else result.added).append(rel)
-                if chunks == 0:
-                    result.empty.append(rel)
-            new_index[rel] = {"mtime": stat.st_mtime, "size": stat.st_size, "sha256": digest}
+            entry = {"mtime": stat.st_mtime, "size": stat.st_size, "sha256": digest}
+            if chunks is None:  # not re-read: keep what we knew about it
+                entry.update({k: old[k] for k in ("no_text", "ocr") if k in old})
+            elif chunks == 0:
+                result.empty.append(rel)
+                # Remember it, so it's read again once OCR is installed.
+                entry.update(no_text=True, ocr=readers.ocr_available())
+            new_index[rel] = entry
 
         if on_progress:
             on_progress(rel, done, len(files))

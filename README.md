@@ -17,7 +17,7 @@
 
 `pocket-agent` is a Python CLI that turns a folder of documents into a local question-answering agent.
 
-- **What it does:** indexes `.pdf`, `.docx`, `.md`, `.txt`, `.html`, `.csv` and other text files into a per-agent vector store. It answers questions with a local [Ollama](https://ollama.com) model and cites the file, page and section behind every statement.
+- **What it does:** indexes `.pdf`, `.docx`, `.xlsx`, `.pptx`, `.odt`, `.epub`, `.md`, `.txt`, `.html`, `.csv` and other text files into a per-agent vector store. It answers questions with a local model, through [Ollama](https://ollama.com) or an OpenAI-compatible server such as LM Studio or llama.cpp, and cites the file, page and section behind every statement. You can use it in the terminal or in a local web page.
 - **What problem it solves:** you can ask questions about private documents without sending them to a cloud service, and without an agent that can change or delete your files. Agents are read-only by default, sandboxed to their folder, and every tool action is logged.
 - **Real use case:** technicians querying equipment manuals (`--template manual` quotes exact values and repeats safety warnings), or anyone searching their own notes, reports and spreadsheets offline.
 
@@ -40,18 +40,35 @@ For an interactive session with `/sources`, `/reset` and `/update`:
 pocket-agent chat demo
 ```
 
+In the browser, served only on `127.0.0.1`:
+
+```bash
+pocket-agent web demo
+```
+
+![The pocket-agent web UI answering a question with a cited source](docs/web-ui.png)
+
+To measure retrieval quality against questions with known answers:
+
+```bash
+pocket-agent eval demo examples/sample-questions.yaml
+```
+
 ## Technologies used
 
 | Category | Technology | Role |
 |---|---|---|
 | Language | Python ≥ 3.10 | Runtime |
 | LLM runtime | Ollama, via the `ollama` package | Chat, embeddings, tool calling, model downloads |
+| LLM runtime (alternative) | Any OpenAI-compatible server (LM Studio, llama.cpp), via `urllib` | Chat, embeddings, tool calling |
 | Vector store | `chromadb` (`PersistentClient`) | One on-disk collection per agent, cosine distance |
 | Keyword search | Standard library (`search.py`) | BM25 index and reciprocal rank fusion |
-| Document parsing | `pypdf`, `python-docx`, `html.parser`, `csv` | Text extraction |
+| Document parsing | `pypdf`, `python-docx`; `zipfile` + `xml.etree` for xlsx/pptx/odt/epub; `html.parser`, `csv` | Text extraction |
+| OCR (optional extra) | `pytesseract`, `pypdfium2`, Tesseract | Text from scanned PDF pages |
+| Web UI | `http.server` (standard library) | Local browser chat with streamed answers |
 | CLI and terminal UI | `typer`, `rich` | Commands, prompts, progress bars, live markdown |
 | Configuration | `pyyaml` | One `agent.yaml` per agent |
-| Tooling | `pytest`, `ruff`, GitHub Actions | Tests, lint, CI on Python 3.10 and 3.12 |
+| Tooling | `pytest`, `pytest-cov`, `ruff`, GitHub Actions | Tests, lint, coverage; CI on Linux (Python 3.10, 3.12, 3.13), Windows and macOS |
 
 ## Quick installation
 
@@ -64,15 +81,23 @@ pocket-agent chat demo
 
 3. Run `pocket-agent new`. It downloads any missing models for you.
 
+To read scanned PDFs as well, install the OCR extra and the [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) program:
+
+```bash
+pip install "pocket-agent[ocr] @ git+https://github.com/antwnakys/pocket-agent.git"
+```
+
 Full steps, verification and development setup: [docs/installation.md](docs/installation.md).
 
 ## Architecture (summary)
 
-A Typer CLI (`cli.py`) drives three pipelines.
+A Typer CLI (`cli.py`) and a standard-library web server (`web.py`) drive three pipelines.
 
-- **Ingest** (`ingest.py`) walks the folder, extracts text, cuts it into chunks that follow headings and paragraphs, and embeds the chunks with Ollama into ChromaDB. A SHA-256 index means only changed files are processed again.
-- **Answer** (`agent.py`) runs a vector search and a BM25 keyword search (`search.py`), merges the results with reciprocal rank fusion, filters out irrelevant passages, and sends numbered passages to the model, which streams back a cited answer.
-- **Tools** (`tools/`), when enabled, go through a `Guard` (`safety.py`) that enforces permission level and folder sandbox, and logs every call.
+- **Ingest** (`ingest.py`, `readers.py`) walks the folder, extracts text, cuts it into chunks that follow headings and paragraphs, and embeds the chunks into ChromaDB. A SHA-256 index means only changed files are processed again.
+- **Answer** (`agent.py`) runs a vector search and a BM25 keyword search (`search.py`), merges the results with reciprocal rank fusion, filters out irrelevant passages, optionally lets the model rerank them, and sends numbered passages to the model, which streams back a cited answer.
+- **Tools** (`tools/`), when enabled, go through a `Guard` (`safety.py`) that enforces permission level and folder sandbox, asks before any change to an existing file, and logs every call.
+
+All model calls go through `llm.py`, which talks to Ollama or, through `openai_compat.py`, to an OpenAI-compatible server.
 
 Details: [docs/architecture.md](docs/architecture.md).
 
@@ -80,20 +105,25 @@ Details: [docs/architecture.md](docs/architecture.md).
 
 ```text
 src/pocket_agent/
-├── cli.py         # commands
-├── wizard.py      # `new` wizard
-├── chat.py        # chat loop
-├── config.py      # AgentConfig, templates, prompt rules
-├── ingest.py      # extract, chunk, embed, index
-├── search.py      # BM25 + rank fusion
-├── agent.py       # retrieval and answering
-├── llm.py         # Ollama wrapper
-├── safety.py      # permissions, sandbox, action log
-├── doctor.py      # setup diagnostics
-├── ui.py          # console rendering
-└── tools/         # search_files, read_file, write_note
-tests/             # pytest suite (no Ollama needed)
-examples/          # sample document folder
+├── cli.py            # commands
+├── wizard.py         # `new` wizard
+├── chat.py           # chat loop
+├── web.py            # browser UI
+├── config.py         # AgentConfig, templates, prompt rules
+├── ingest.py         # chunk, embed, index
+├── readers.py        # text extraction for every file type, OCR
+├── search.py         # BM25 + rank fusion
+├── agent.py          # retrieval, reranking and answering
+├── evaluate.py       # `eval` scores
+├── share.py          # `export` / `import`
+├── llm.py            # model gateway (Ollama or OpenAI-compatible)
+├── openai_compat.py  # LM Studio / llama.cpp client
+├── safety.py         # permissions, sandbox, action log
+├── doctor.py         # setup diagnostics
+├── ui.py             # console rendering
+└── tools/            # search_files, read_file, write_note, append_to_file
+tests/                # pytest suite (no model server needed)
+examples/             # sample documents and eval questions
 ```
 
 Full tree and responsibilities: [docs/structure.md](docs/structure.md).

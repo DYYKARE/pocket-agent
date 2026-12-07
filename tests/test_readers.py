@@ -114,3 +114,20 @@ def test_ocr_is_skipped_when_not_installed_or_turned_off(tmp_path, monkeypatch):
 def test_old_imports_from_ingest_still_work():
     assert ingest.read_file is readers.read_file
     assert ".xlsx" in ingest.SUPPORTED_EXTENSIONS
+
+
+def test_scanned_pdfs_are_read_again_once_ocr_is_installed(config, docs, monkeypatch):
+    make_pdf(docs / "scan.pdf", [""])
+    monkeypatch.setattr(readers, "ocr_available", lambda: False)
+    first = ingest.ingest(config, embed_fn=fake_embed)
+    assert first.empty == ["scan.pdf"]
+    assert ingest.ingest(config, embed_fn=fake_embed).empty == []  # no point retrying
+    assert not ingest.scan_changes(config)
+
+    # The user installs OCR: the scan (and only the scan) is read again.
+    monkeypatch.setattr(readers, "ocr_available", lambda: True)
+    monkeypatch.setattr(readers, "ocr_pdf_page", lambda path, index: "Pump pressure 3 bar")
+    assert ingest.scan_changes(config).changed == ["scan.pdf"]
+    second = ingest.ingest(config, embed_fn=fake_embed)
+    assert second.updated == ["scan.pdf"] and second.empty == []
+    assert ingest.ingest(config, embed_fn=fake_embed).updated == []
