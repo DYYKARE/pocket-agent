@@ -112,7 +112,7 @@ Reuse its logic where possible instead of starting from scratch.
 
 - [x] README:
   - [x] One-line pitch
-  - [ ] Demo GIF (record with `vhs` or `asciinema` — needs a real Ollama run)
+  - [ ] Demo GIF: `demo.tape` is ready, run `vhs demo.tape` on a machine with Ollama
   - [x] Install in 3 steps (install Ollama → `ollama pull` a model → `pip install`)
   - [x] Quickstart: `pocket-agent new` → `pocket-agent chat`
   - [x] Safety section explaining the permission levels
@@ -120,7 +120,7 @@ Reuse its logic where possible instead of starting from scratch.
 - [x] `examples/`: a small sample folder of public-domain docs to try it on
 - [x] Tests: ingest, chunking, sandbox path checks (very important), permission checks, config load/save
 - [ ] Tag `v0.1.0`, create a GitHub release
-- [ ] Publish to PyPI (check the name is free first)
+- [ ] Publish to PyPI: "pocket-agent" is taken, so pick a free name in `pyproject.toml`, then follow the steps at the top of `.github/workflows/release.yml`
 - [ ] Post on r/LocalLLaMA and r/ollama
 
 
@@ -138,19 +138,25 @@ Reuse its logic where possible instead of starting from scratch.
 
 ## Next ideas
 
-- [ ] Try different `max_distance` defaults with real nomic-embed-text runs
-- [ ] Reranking step (e.g. a small cross-encoder through Ollama) for even better passage choice
-- [ ] OCR for scanned PDFs (pages with no text)
-- [ ] `.pptx` / `.xlsx` / `.odt` / `.epub` support
+- [ ] Try different `max_distance` defaults with real nomic-embed-text runs (use `pocket-agent eval`)
+- [x] `eval` command: hit rate / MRR / not-found scores from a question file
+- [x] Warn about files with no text (e.g. scanned PDFs)
+- [x] Reranking step (`rerank: true`: the chat model orders the passages)
+- [x] OCR for scanned PDFs (optional `[ocr]` extra; re-reads them once installed)
+- [x] `.pptx` / `.xlsx` / `.odt` / `.epub` support (standard library)
+- [x] Saved keyword index (`keywords.json`) for fast startup on big folders
+- [x] Stopwords for German, French, Spanish, Italian
+- [x] CI on Windows and macOS, coverage, package build; release workflow
 
 ## Later ideas (not v0.1)
 
-- [ ] Simple web UI (Gradio or Streamlit) on top of the same core
+- [x] Simple web UI on top of the same core (`pocket-agent web`, standard library instead of Gradio/Streamlit)
 - [x] "Manual expert" template
-- [ ] More templates (e.g. "clinic assistant")
+- [x] More templates ("clinic assistant")
+- [x] A tool that uses `modify` (`append_to_file`, asks every time)
 - [x] Watch mode: auto-update when files in the folder change (`update --watch`)
-- [ ] Support other local runtimes (LM Studio, llama.cpp server) via OpenAI-compatible API
-- [ ] Export/import agents as a single file to share setups
+- [x] Support other local runtimes (LM Studio, llama.cpp server) via OpenAI-compatible API
+- [x] Export/import agents as a single file to share setups
 
 ---
 
