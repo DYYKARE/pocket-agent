@@ -114,3 +114,17 @@ def test_chat_checks_model_is_pulled(fake_ollama, docs, monkeypatch):
 def test_unknown_agent():
     result = runner.invoke(app, ["chat", "ghost"])
     assert result.exit_code == 1 and "No agent called" in result.output
+
+
+def test_log_command(fake_ollama, docs):
+    from pocket_agent.safety import write_log
+
+    runner.invoke(app, ["new"], input=wizard_input("notes", docs))
+    result = runner.invoke(app, ["log", "notes"])
+    assert "has not used any tools" in result.output
+
+    home = cfg.load_config("notes").home
+    write_log(home / "actions.log", "read_file", "france.md", True)
+    write_log(home / "actions.log", "write_note", "x.md", False, "needs 'write' permission")
+    result = runner.invoke(app, ["log", "notes"])
+    assert "read_file" in result.output and "denied" in result.output

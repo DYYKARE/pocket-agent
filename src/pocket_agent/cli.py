@@ -140,6 +140,33 @@ def delete(
 
 
 @app.command()
+def log(
+    name: str,
+    last: int = typer.Option(50, "--last", "-n", help="How many recent actions to show."),
+) -> None:
+    """Show what the agent did: every file action, allowed or denied."""
+    from .safety import read_log
+
+    config = load_or_exit(name)
+    entries = read_log(config.home / "actions.log")
+    if not entries:
+        console.print(f"Agent {name} has not used any tools yet.")
+        return
+    table = Table("Time", "Tool", "Path", "Result", "Reason")
+    for entry in entries[-last:]:
+        allowed = entry["result"] == "allowed"
+        result = "[green]allowed[/green]" if allowed else "[red]denied[/red]"
+        table.add_row(
+            entry["time"],
+            entry["tool"],
+            escape(entry["path"]),
+            result,
+            escape(entry.get("reason", "")),
+        )
+    console.print(table)
+
+
+@app.command()
 def version() -> None:
     """Show the installed version."""
     console.print(f"pocket-agent {__version__}")
