@@ -311,6 +311,37 @@ def delete(
     console.print(f"[green]✓[/green] Agent {name} deleted.")
 
 
+@app.command()
+def web(
+    name: str,
+    port: int = typer.Option(8765, "--port", "-p", help="Port on this computer (127.0.0.1)."),
+    open_browser: bool = typer.Option(True, "--open/--no-open", help="Open the browser."),
+) -> None:
+    """Chat with an agent in your browser (only reachable from this computer)."""
+    from .web import create_server
+
+    config = load_or_exit(name)
+    agent = make_agent(config)
+    try:
+        server, _ = create_server(agent, name, port)
+    except OSError as error:
+        console.print(f"[red]✗[/red] Can't use port {port}: {error}. Try --port 8766")
+        raise typer.Exit(1) from None
+    url = f"http://127.0.0.1:{server.server_address[1]}/"
+    console.print(f"[green]✓[/green] {escape(name)} is ready at [bold]{url}[/bold]")
+    console.print("[dim]Only this computer can open it. Press Ctrl+C to stop.[/dim]")
+    if open_browser:
+        import webbrowser
+
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        console.print("\nStopped.")
+    finally:
+        server.server_close()
+
+
 @app.command("export")
 def export_command(
     name: str,
