@@ -104,6 +104,12 @@ def chat_stream(model: str, messages: list[dict], options: dict | None = None) -
             yield text
 
 
+def chat_once(model: str, messages: list[dict], options: dict | None = None) -> str:
+    """One non-streaming chat call; returns the whole reply text."""
+    response = ollama.chat(model=model, messages=messages, options=options)
+    return response.message.content or ""
+
+
 def chat_with_tools(
     model: str, messages: list[dict], tools: list[dict], options: dict | None = None
 ) -> dict:

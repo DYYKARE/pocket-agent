@@ -131,6 +131,7 @@ class AgentConfig:
     keyword_search: bool = True  # also search by exact words (helps with names, codes, numbers)
     context_window: int = 8192  # tokens the model may read at once (Ollama's num_ctx)
     temperature: float = 0.2  # low = factual and steady, high = creative
+    rerank: bool = False  # let the model re-sort the passages before answering (slower)
 
     def validate(self) -> None:
         """Raise ValueError if something in the settings is wrong."""
