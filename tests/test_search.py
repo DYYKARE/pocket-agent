@@ -135,3 +135,23 @@ def test_model_options_are_passed(config, monkeypatch):
     monkeypatch.setattr(llm, "chat_stream", fake_stream)
     Agent(config, embed_fn=fake_embed).ask("capital of France")
     assert seen["options"] == {"num_ctx": 8192, "temperature": 0.2}
+
+
+def test_far_weaker_vector_matches_are_dropped(config):
+    from pocket_agent.agent import RELATIVE_MARGIN
+
+    class FakeCollection:
+        def count(self):
+            return 3
+
+        def query(self, query_embeddings, n_results):
+            return {
+                "ids": [["a", "b", "c"]],
+                "documents": [["best", "close", "far"]],
+                "metadatas": [[{"source": "a.md"}, {"source": "b.md"}, {"source": "c.md"}]],
+                "distances": [[0.10, 0.10 + RELATIVE_MARGIN - 0.01, 0.65]],
+            }
+
+    config.keyword_search = False
+    agent = Agent(config, embed_fn=fake_embed, collection=FakeCollection())
+    assert [c.source for c in agent.retrieve("x")] == ["a.md", "b.md"]

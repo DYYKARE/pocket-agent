@@ -124,11 +124,31 @@ Reuse its logic where possible instead of starting from scratch.
 - [ ] Post on r/LocalLLaMA and r/ollama
 
 
+## Done beyond the original plan
+
+- [x] Structure-aware chunking (headings, paragraphs, tables; Word/HTML headings)
+- [x] Hybrid search: embeddings + BM25 keywords, merged with reciprocal rank fusion
+- [x] Numbered citations [1] matching the sources list; `/sources` shows the passages
+- [x] Pass `num_ctx`/temperature to Ollama; fit passages into the context window
+- [x] Task prefixes for nomic-embed-text / mxbai embeddings; auto-rebuild index on settings change
+- [x] Wizard downloads missing models; `new FOLDER --yes` with no questions; `doctor`
+- [x] Live markdown answers, chat commands, Ctrl+C to stop an answer, follow-up questions
+- [x] Change detection at chat start, `ask --update`
+- [x] HTML, CSV/TSV, JSON, YAML and other text formats
+
+## Next ideas
+
+- [ ] Try different `max_distance` defaults with real nomic-embed-text runs
+- [ ] Reranking step (e.g. a small cross-encoder through Ollama) for even better passage choice
+- [ ] OCR for scanned PDFs (pages with no text)
+- [ ] `.pptx` / `.xlsx` / `.odt` / `.epub` support
+
 ## Later ideas (not v0.1)
 
 - [ ] Simple web UI (Gradio or Streamlit) on top of the same core
-- [ ] More templates (e.g. "manual expert" for technical/maritime manuals, "clinic assistant")
-- [ ] Watch mode: auto-update when files in the folder change
+- [x] "Manual expert" template
+- [ ] More templates (e.g. "clinic assistant")
+- [x] Watch mode: auto-update when files in the folder change (`update --watch`)
 - [ ] Support other local runtimes (LM Studio, llama.cpp server) via OpenAI-compatible API
 - [ ] Export/import agents as a single file to share setups
 

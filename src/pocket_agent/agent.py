@@ -42,6 +42,10 @@ RESERVED_TOKENS = 1536
 # the question's (rare-word weighted) meaningful words.
 MIN_KEYWORD_COVERAGE = 0.5
 
+# A vector match must also be within this distance of the *best* match.
+# This drops "kind of related" passages when a clearly better one exists.
+RELATIVE_MARGIN = 0.2
+
 ChatFn = Callable[[list[dict]], Iterator[str]]
 ToolChatFn = Callable[[list[dict], list[dict]], dict]
 
@@ -142,6 +146,8 @@ class Agent:
         vector = self.embed_fn([self._search_text(question)])[0]
         result = self.collection.query(query_embeddings=[vector], n_results=pool)
         vector_ranking = result["ids"][0]
+        best = min(result["distances"][0], default=1.0)
+        cutoff = min(self.config.max_distance, best + RELATIVE_MARGIN)
         for chunk_id, text, meta, distance in zip(
             result["ids"][0],
             result["documents"][0],
@@ -150,7 +156,7 @@ class Agent:
             strict=True,
         ):
             candidates[chunk_id] = chunk_from(text, meta, distance=distance)
-            if distance <= self.config.max_distance:
+            if distance <= cutoff:
                 relevant.add(chunk_id)
 
         # Search by exact words.

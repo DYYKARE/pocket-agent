@@ -237,3 +237,42 @@ def test_scan_changes(config, docs):
         ["sub/pets.txt"],
     )
     assert changes.count == 3
+
+
+# --- more file types --------------------------------------------------------------
+
+
+def test_read_html_keeps_headings_and_drops_scripts(tmp_path):
+    path = tmp_path / "page.html"
+    path.write_text(
+        "<html><head><title>x</title><style>p{color:red}</style></head><body>"
+        "<h1>Pump guide</h1><p>Check the <b>oil</b> weekly.</p>"
+        "<script>alert('hi')</script><h2>Errors</h2><ul><li>E1: low oil</li></ul>"
+        "</body></html>"
+    )
+    ((_, text),) = read_file(path)
+    assert text == "# Pump guide\n\nCheck the oil weekly.\n\n## Errors\n\nE1: low oil"
+    sections = [s for s, _ in split_sections(text)]
+    assert sections == ["Pump guide", "Pump guide › Errors"]
+
+
+def test_read_csv_labels_every_value(tmp_path):
+    path = tmp_path / "parts.csv"
+    path.write_text("part,price,stock\nPump A,120,3\nFilter B,15,\n")
+    ((_, text),) = read_file(path)
+    assert text == "part: Pump A | price: 120 | stock: 3\npart: Filter B | price: 15"
+
+
+def test_big_csv_is_split_into_paragraphs(tmp_path):
+    path = tmp_path / "big.tsv"
+    path.write_text("n\tsquare\n" + "".join(f"{i}\t{i * i}\n" for i in range(25)))
+    ((_, text),) = read_file(path)
+    assert text.count("\n\n") == 2  # 25 rows -> 3 paragraphs of up to 10
+
+
+def test_other_text_formats_are_found(docs):
+    (docs / "config.yaml").write_text("pump: on")
+    (docs / "data.json").write_text('{"a": 1}')
+    (docs / "photo.jpg").write_bytes(b"\xff\xd8")
+    found = {p.name for p in iter_files(docs, MB)}
+    assert {"config.yaml", "data.json"} <= found and "photo.jpg" not in found
