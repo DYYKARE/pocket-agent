@@ -6,6 +6,7 @@ It asks a few questions, saves agent.yaml and reads the folder:
   3. What the agent is for (template)
   4. Which Ollama model to use
   5. Confirm -> ingest files with a progress bar
+(plus one optional yes/no: let the agent use read-only tools)
 """
 
 from __future__ import annotations
@@ -53,6 +54,9 @@ def run_wizard() -> AgentConfig | None:
     folder = ask_folder()
     template, system_prompt = ask_template()
     model = ask_choice("Which model should the agent use?", chat_models)
+    tools = Confirm.ask(
+        "   Let the agent search and open files by itself (tools, read-only)?", default=False
+    )
 
     config = AgentConfig(
         name=name,
@@ -61,6 +65,7 @@ def run_wizard() -> AgentConfig | None:
         embed_model=embed_model,
         template=template,
         system_prompt=system_prompt,
+        tools=tools,
     )
 
     # Step 5: confirm
@@ -147,5 +152,6 @@ def show_summary(config: AgentConfig) -> None:
     table.add_row("Purpose", TEMPLATE_LABELS[config.template])
     table.add_row("Model", config.model)
     table.add_row("Embeddings", config.embed_model)
+    table.add_row("Tools", "on (read-only)" if config.tools else "off")
     table.add_row("Permission", "read-only")
     console.print(table)

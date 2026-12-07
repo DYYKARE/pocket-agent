@@ -92,7 +92,7 @@ def chat(name: str) -> None:
         if not question:
             continue
         console.print(f"[bold blue]{name}[/bold blue]: ", end="")
-        answer = agent.ask(question, on_token=print_token)
+        answer = agent.ask(question, on_token=print_token, on_tool=print_tool)
         console.print()
         print_sources(answer.sources)
         console.print()
@@ -103,7 +103,7 @@ def ask(name: str, question: str) -> None:
     """Ask one question and print the answer (good for scripts)."""
     config = load_or_exit(name)
     agent = make_agent(config)
-    answer = agent.ask(question, on_token=print_token)
+    answer = agent.ask(question, on_token=print_token, on_tool=print_tool)
     console.print()
     print_sources(answer.sources)
 
@@ -179,6 +179,11 @@ def print_token(text: str) -> None:
     # markup=False: the model's text could contain [brackets] that rich would
     # otherwise try to read as colour codes.
     console.print(text, end="", markup=False, highlight=False)
+
+
+def print_tool(description: str, allowed: bool) -> None:
+    mark = "[green]✓[/green]" if allowed else "[red]✗ denied[/red]"
+    console.print(f"\n[dim]  tool: {escape(description)}[/dim] {mark}", highlight=False)
 
 
 def print_sources(sources: list[str]) -> None:

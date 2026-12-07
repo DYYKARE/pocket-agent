@@ -27,8 +27,8 @@ def ollama_down(monkeypatch):
     monkeypatch.setattr(llm, "list_models", refuse)
 
 
-def wizard_input(name, folder, template="1", model="1", confirm="y"):
-    return "\n".join([name, str(folder), template, model, confirm]) + "\n"
+def wizard_input(name, folder, template="1", model="1", tools="n", confirm="y"):
+    return "\n".join([name, str(folder), template, model, tools, confirm]) + "\n"
 
 
 def test_new_wizard_creates_and_ingests(fake_ollama, docs):
@@ -50,11 +50,14 @@ def test_wizard_custom_template_and_retry_bad_answers(fake_ollama, docs, tmp_pat
         "3",  # custom
         "Talk like a pirate.",
         "1",
+        "y",  # tools
         "y",
     ]
     result = runner.invoke(app, ["new"], input="\n".join(answers) + "\n")
     assert result.exit_code == 0, result.output
-    assert cfg.load_config("custom-bot").system_prompt == "Talk like a pirate."
+    created = cfg.load_config("custom-bot")
+    assert created.system_prompt == "Talk like a pirate."
+    assert created.tools is True and created.permission == "read"
 
 
 def test_wizard_cancel_saves_nothing(fake_ollama, docs):
