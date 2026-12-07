@@ -13,7 +13,7 @@ from rich.table import Table
 
 from . import __version__
 from . import config as cfg
-from .ingest import load_index
+from .ingest import indexed_files
 from .ui import console, ensure_ollama_ready, ingest_with_progress
 
 app = typer.Typer(
@@ -68,7 +68,7 @@ def list_command() -> None:
         except Exception as error:
             table.add_row(name, f"[red]broken config: {error}[/red]", "", "", "")
             continue
-        table.add_row(c.name, c.folder, c.model, c.permission, str(len(load_index(c))))
+        table.add_row(c.name, c.folder, c.model, c.permission, str(len(indexed_files(c))))
     console.print(table)
 
 
@@ -189,8 +189,8 @@ def print_tool(description: str, allowed: bool) -> None:
 def print_sources(sources: list[str]) -> None:
     if sources:
         console.print("[dim]Sources:[/dim]")
-        for source in sources:
-            console.print(f"[dim]  • {escape(source)}[/dim]", highlight=False)
+        for number, source in enumerate(sources, start=1):
+            console.print(f"[dim]  [{number}] {escape(source)}[/dim]", highlight=False)
 
 
 if __name__ == "__main__":

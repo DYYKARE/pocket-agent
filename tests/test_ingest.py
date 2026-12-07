@@ -50,7 +50,7 @@ def test_read_docx(tmp_path):
     document.add_paragraph("Hello from Word")
     document.add_paragraph("Second paragraph")
     document.save(path)
-    assert read_file(path) == [(None, "Hello from Word\nSecond paragraph")]
+    assert read_file(path) == [(None, "Hello from Word\n\nSecond paragraph")]
 
 
 def test_read_pdf_keeps_page_numbers(tmp_path):
@@ -145,3 +145,95 @@ def test_example_folder_ingests(tmp_path):
     config = AgentConfig(name="demo", folder=str(examples), model="m")
     result = ingest.ingest(config, embed_fn=fake_embed)
     assert len(result.added) == 3 and not result.failed
+
+
+# --- structure-aware chunking ---------------------------------------------------
+
+from pocket_agent.ingest import chunk_document, pack_paragraphs, scan_changes, split_sections  # noqa: E402
+
+
+def test_split_sections_follows_headings():
+    text = (
+        "# Manual\n\nIntro.\n\n## Cleaning\n\nWash it.\n\n"
+        "## Descaling\n\nUse vinegar.\n\n# Other\n\nX"
+    )
+    assert split_sections(text) == [
+        ("Manual", "Intro."),
+        ("Manual › Cleaning", "Wash it."),
+        ("Manual › Descaling", "Use vinegar."),
+        ("Other", "X"),
+    ]
+
+
+def test_headings_inside_code_blocks_are_ignored():
+    text = "# Real\n\n```\n# not a heading\n```"
+    assert [s for s, _ in split_sections(text)] == ["Real"]
+
+
+def test_paragraphs_and_tables_stay_together():
+    table = "| a | b |\n|---|---|\n| 1 | 2 |"
+    chunks = pack_paragraphs(f"First paragraph.\n\n{table}", 500, 50)
+    assert chunks == [f"First paragraph.\n\n{table}"]
+
+
+def test_full_chunks_start_a_new_chunk_with_overlap():
+    paragraphs = ["short one", "word " * 20, "word " * 20]
+    chunks = pack_paragraphs("\n\n".join(paragraphs), chunk_tokens=40, overlap_tokens=4)
+    assert len(chunks) == 2
+    assert len(chunks[1].split()) == 20  # last paragraph too long to repeat as overlap
+
+
+def test_chunk_document_keeps_page_and_section():
+    pieces = chunk_document([(1, "# Title\n\nHello"), (2, "World")], True, 500, 50)
+    assert [(p.page, p.section, p.text) for p in pieces] == [
+        (1, "Title", "Hello"),
+        (2, "", "World"),
+    ]
+
+
+def test_docx_headings_become_sections(tmp_path):
+    path = tmp_path / "doc.docx"
+    document = docx.Document()
+    document.add_heading("Safety", level=1)
+    document.add_paragraph("Wear gloves.")
+    document.save(path)
+    assert read_file(path) == [(None, "# Safety\n\nWear gloves.")]
+
+
+def test_section_is_stored_and_embedded_with_file_name(config, docs):
+    (docs / "manual.md").write_text("# Descaling\n\nUse vinegar every 2 months.")
+    embedded = []
+
+    def recording_embed(texts):
+        embedded.extend(texts)
+        return fake_embed(texts)
+
+    ingest.ingest(config, embed_fn=recording_embed)
+    assert "manual.md › Descaling\n\nUse vinegar every 2 months." in embedded
+    stored = ingest.open_collection(config).get(where={"source": "manual.md"})
+    assert stored["metadatas"][0]["section"] == "Descaling"
+    assert stored["documents"][0] == "Use vinegar every 2 months."
+
+
+def test_changing_settings_rebuilds_the_index(config):
+    ingest.ingest(config, embed_fn=fake_embed)
+    config.chunk_size = 300
+    result = ingest.ingest(config, embed_fn=fake_embed)
+    assert result.rebuilt and len(result.added) == 2
+    assert ingest.open_collection(config).count() == 2  # no old chunks left
+
+
+def test_scan_changes(config, docs):
+    assert scan_changes(config).settings_changed  # never ingested
+    ingest.ingest(config, embed_fn=fake_embed)
+    assert not scan_changes(config)
+    (docs / "new.md").write_text("new")
+    (docs / "france.md").write_text("changed content here")
+    (docs / "sub" / "pets.txt").unlink()
+    changes = scan_changes(config)
+    assert (changes.new, changes.changed, changes.deleted) == (
+        ["new.md"],
+        ["france.md"],
+        ["sub/pets.txt"],
+    )
+    assert changes.count == 3

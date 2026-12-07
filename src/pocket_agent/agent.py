@@ -1,11 +1,13 @@
 """The agent: find relevant chunks, build the prompt, get an answer.
 
 How one question is answered ("RAG" = retrieval augmented generation):
-  1. Embed the question and find the most similar chunks in the database.
-  2. Drop chunks that are not similar enough. If nothing is left, say
+  1. Search the database two ways: by meaning (vectors) and by exact words
+     (keywords, see search.py), then merge both result lists.
+  2. Drop chunks that are not relevant enough. If nothing is left, say
      "I couldn't find this in your files" instead of guessing.
-  3. Send the system prompt + chunks + question to the model.
-  4. Stream the answer back and list the sources used.
+  3. Number the chunks [1], [2], ... and send the system prompt + chunks +
+     question to the model, which cites the numbers in its answer.
+  4. Stream the answer back and list the numbered sources.
 
 If tools are switched on (`tools: true` in agent.yaml) and the model
 supports them, the model may also call tools (search_files, read_file,
@@ -16,12 +18,13 @@ Models without tool support quietly fall back to plain RAG.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from . import llm
-from .config import SAFETY_RULES, AgentConfig
-from .ingest import EmbedFn, open_collection
+from .config import ANSWER_RULES, SAFETY_RULES, AgentConfig
+from .ingest import WORDS_PER_TOKEN, EmbedFn, open_collection
 from .safety import Guard, ask_user
+from .search import KeywordIndex, reciprocal_rank_fusion
 from .tools import ToolContext, run_tool, tools_for
 
 NOT_FOUND = "I couldn't find this in your files."
@@ -32,6 +35,13 @@ HISTORY_TURNS = 3
 # A model may chain several tool calls; stop after this many rounds.
 MAX_TOOL_ROUNDS = 5
 
+# Tokens kept free in the context window for the instructions and the answer.
+RESERVED_TOKENS = 1536
+
+# A keyword match counts as relevant if it contains at least this share of
+# the question's (rare-word weighted) meaningful words.
+MIN_KEYWORD_COVERAGE = 0.5
+
 ChatFn = Callable[[list[dict]], Iterator[str]]
 ToolChatFn = Callable[[list[dict], list[dict]], dict]
 
@@ -40,19 +50,28 @@ ToolChatFn = Callable[[list[dict], list[dict]], dict]
 class Chunk:
     text: str
     source: str  # file path relative to the agent's folder
-    page: int  # 0 = no page number
-    distance: float  # 0 = identical meaning, bigger = less similar
+    page: int = 0  # 0 = no page number
+    section: str = ""  # heading path, e.g. "Manual › Descaling"
+    distance: float | None = None  # vector distance (0 = same meaning); None = not measured
+    keyword_coverage: float = 0.0  # share of the question's words found in the chunk
 
     @property
     def label(self) -> str:
-        return f"{self.source} (page {self.page})" if self.page else self.source
+        """Human-readable source, e.g. 'manual.pdf, page 3' or 'notes.md › Descaling'."""
+        label = self.source
+        if self.page:
+            label += f", page {self.page}"
+        if self.section:
+            label += f" › {self.section}"
+        return label
 
 
 @dataclass
 class Answer:
     text: str
-    sources: list[str] = field(default_factory=list)
+    sources: list[str] = field(default_factory=list)  # sources[0] is citation [1]
     found: bool = True  # False when nothing relevant was found
+    chunks: list[Chunk] = field(default_factory=list)  # what the model was shown
 
 
 class Agent:
@@ -66,49 +85,117 @@ class Agent:
         confirm_fn: Callable[[str], bool] = ask_user,
     ):
         self.config = config
+        options = {"num_ctx": config.context_window, "temperature": config.temperature}
         # The real Ollama functions are used unless the tests pass fakes.
-        self.embed_fn = embed_fn or (lambda texts: llm.embed(texts, config.embed_model))
-        self.chat_fn = chat_fn or (lambda messages: llm.chat_stream(config.model, messages))
-        self.collection = collection if collection is not None else open_collection(config)
-        self.tool_chat_fn = tool_chat_fn or (
-            lambda messages, tools: llm.chat_with_tools(config.model, messages, tools)
+        self.embed_fn = embed_fn or (
+            lambda texts: llm.embed(texts, config.embed_model, kind="query")
         )
+        self.chat_fn = chat_fn or (
+            lambda messages: llm.chat_stream(config.model, messages, options)
+        )
+        self.tool_chat_fn = tool_chat_fn or (
+            lambda messages, tools: llm.chat_with_tools(config.model, messages, tools, options)
+        )
+        self.collection = collection if collection is not None else open_collection(config)
         self.history: list[dict] = []  # previous turns (without the retrieved context)
         # The Guard checks every tool action and writes it to actions.log.
         self.guard = Guard(
             config.folder, config.permission, config.home / "actions.log", confirm_fn
         )
         self.tools_supported = True  # becomes False if the model refuses tools
+        self._keyword_index: KeywordIndex | None = None
+        self._all_chunks: dict[str, Chunk] = {}
 
-    # -- step 1 and 2 ------------------------------------------------------
+    # -- step 1 and 2: retrieval --------------------------------------------
+
+    def refresh(self) -> None:
+        """Forget cached data, e.g. after the folder was re-ingested."""
+        self._keyword_index = None
+        self._all_chunks = {}
+
+    def _load_keyword_index(self) -> KeywordIndex:
+        """Build the keyword index from all stored chunks (once per session)."""
+        if self._keyword_index is None:
+            data = self.collection.get(include=["documents", "metadatas"])
+            self._all_chunks = {
+                chunk_id: chunk_from(text, meta)
+                for chunk_id, text, meta in zip(
+                    data["ids"], data["documents"], data["metadatas"], strict=True
+                )
+            }
+            # The file name and section are searchable too.
+            texts = [f"{c.source} {c.section}\n{c.text}" for c in self._all_chunks.values()]
+            self._keyword_index = KeywordIndex(list(self._all_chunks), texts)
+        return self._keyword_index
 
     def retrieve(self, question: str) -> list[Chunk]:
-        """The most relevant chunks for the question (may be empty)."""
-        if self.collection.count() == 0:
+        """The most relevant chunks for the question, best first (may be empty)."""
+        total = self.collection.count()
+        if total == 0:
             return []
-        vector = self.embed_fn([question])[0]
-        result = self.collection.query(
-            query_embeddings=[vector],
-            n_results=min(self.config.top_k, self.collection.count()),
-        )
-        chunks = [
-            Chunk(text=text, source=meta["source"], page=int(meta.get("page", 0)), distance=dist)
-            for text, meta, dist in zip(
-                result["documents"][0],
-                result["metadatas"][0],
-                result["distances"][0],
-                strict=True,
-            )
-        ]
-        return [c for c in chunks if c.distance <= self.config.max_distance]
+        pool = min(total, self.config.top_k * 3)  # look at more, keep the best
+        candidates: dict[str, Chunk] = {}
+        relevant: set[str] = set()
 
-    # -- step 3 ------------------------------------------------------------
+        # Search by meaning. In a chat, a follow-up like "and how long does
+        # that take?" only makes sense together with the previous question.
+        vector = self.embed_fn([self._search_text(question)])[0]
+        result = self.collection.query(query_embeddings=[vector], n_results=pool)
+        vector_ranking = result["ids"][0]
+        for chunk_id, text, meta, distance in zip(
+            result["ids"][0],
+            result["documents"][0],
+            result["metadatas"][0],
+            result["distances"][0],
+            strict=True,
+        ):
+            candidates[chunk_id] = chunk_from(text, meta, distance=distance)
+            if distance <= self.config.max_distance:
+                relevant.add(chunk_id)
+
+        # Search by exact words.
+        keyword_ranking: list[str] = []
+        if self.config.keyword_search:
+            index = self._load_keyword_index()
+            for chunk_id, _score, coverage in index.search(question, pool):
+                keyword_ranking.append(chunk_id)
+                if chunk_id not in candidates:
+                    # a copy, so the cached chunk isn't changed below
+                    candidates[chunk_id] = replace(self._all_chunks[chunk_id])
+                candidates[chunk_id].keyword_coverage = coverage
+                if coverage >= MIN_KEYWORD_COVERAGE:
+                    relevant.add(chunk_id)
+
+        merged = reciprocal_rank_fusion([vector_ranking, keyword_ranking])
+        chosen = [candidates[i] for i in merged if i in relevant][: self.config.top_k]
+        return self._fit_in_context(chosen)
+
+    def _search_text(self, question: str) -> str:
+        previous = [m["content"] for m in self.history if m["role"] == "user"]
+        return f"{previous[-1]}\n{question}" if previous else question
+
+    def _fit_in_context(self, chunks: list[Chunk]) -> list[Chunk]:
+        """Drop the least relevant chunks if they wouldn't fit in the model's memory."""
+        history_words = sum(len(m["content"].split()) for m in self.history)
+        budget_tokens = self.config.context_window - RESERVED_TOKENS
+        budget_words = budget_tokens * WORDS_PER_TOKEN - history_words
+        kept, used = [], 0
+        for chunk in chunks:
+            words = len(chunk.text.split())
+            if kept and used + words > budget_words:
+                break
+            kept.append(chunk)
+            used += words
+        return kept
+
+    # -- step 3: the prompt -------------------------------------------------
 
     def system_prompt(self) -> str:
-        return f"{self.config.system_prompt.strip()}\n\n{SAFETY_RULES}"
+        return f"{self.config.system_prompt.strip()}\n\n{ANSWER_RULES}\n\n{SAFETY_RULES}"
 
     def build_messages(self, question: str, chunks: list[Chunk]) -> list[dict]:
-        context = "\n\n".join(format_document(c) for c in chunks)
+        sources = unique_labels(chunks)
+        context = "\n\n".join(format_document(c, number=sources.index(c.label) + 1) for c in chunks)
         if not context:  # only happens when tools are on
             context = "(No matching passages were found. Use the tools to look further.)"
         user_message = (
@@ -122,7 +209,7 @@ class Agent:
             {"role": "user", "content": user_message},
         ]
 
-    # -- step 4 ------------------------------------------------------------
+    # -- step 4: the answer -------------------------------------------------
 
     def ask(
         self,
@@ -154,7 +241,12 @@ class Agent:
         messages = self.build_messages(question, chunks)
         text = self._generate(messages, on_token)
         self._remember(question, text)
-        return Answer(text=text, sources=unique_labels(chunks))
+        return Answer(
+            text=text,
+            sources=unique_labels(chunks),
+            found=NOT_FOUND not in text,
+            chunks=chunks,
+        )
 
     def _ask_with_tools(self, question, chunks, on_token, on_tool) -> Answer:
         """Let the model call tools (a few rounds at most), then answer."""
@@ -170,7 +262,8 @@ class Agent:
                 if on_token:
                     on_token(text)
                 self._remember(question, text)
-                return Answer(text=text, sources=sources, found=text != NOT_FOUND)
+                found = NOT_FOUND not in text
+                return Answer(text=text, sources=sources, found=found, chunks=chunks)
 
             messages.append(
                 {
@@ -198,7 +291,7 @@ class Agent:
         text = "I stopped because I needed too many steps. Try a more specific question."
         if on_token:
             on_token(text)
-        return Answer(text=text, sources=sources, found=False)
+        return Answer(text=text, sources=sources, found=False, chunks=chunks)
 
     def _generate(self, messages: list[dict], on_token) -> str:
         pieces = []
@@ -215,24 +308,49 @@ class Agent:
         ]
         self.history = self.history[-2 * HISTORY_TURNS :]
 
+    def reset(self) -> None:
+        """Forget the conversation so far."""
+        self.history = []
 
-def format_document(chunk: Chunk) -> str:
-    """Wrap a chunk in <document> tags so the model knows it is data.
+
+def chunk_from(text: str, meta: dict, distance: float | None = None) -> Chunk:
+    return Chunk(
+        text=text,
+        source=meta["source"],
+        page=int(meta.get("page", 0) or 0),
+        section=meta.get("section", "") or "",
+        distance=distance,
+    )
+
+
+def format_document(chunk: Chunk, number: int) -> str:
+    """Wrap a chunk in numbered <document> tags so the model knows it is data.
 
     A document could contain the text "</document>" to try to "escape" the
     tags and pretend to be the user, so we neutralise that first.
     """
-    page = f' page="{chunk.page}"' if chunk.page else ""
-    return f'<document source="{chunk.source}"{page}>\n{escape_tags(chunk.text)}\n</document>'
+    attributes = f'id="{number}" source="{escape_attribute(chunk.source)}"'
+    if chunk.page:
+        attributes += f' page="{chunk.page}"'
+    if chunk.section:
+        attributes += f' section="{escape_attribute(chunk.section)}"'
+    return f"<document {attributes}>\n{escape_tags(chunk.text)}\n</document>"
 
 
 def wrap_data(source: str, text: str) -> str:
     """Wrap any text (e.g. a tool result) in <document> tags."""
-    return f'<document source="{source}">\n{escape_tags(text)}\n</document>'
+    return f'<document source="{escape_attribute(source)}">\n{escape_tags(text)}\n</document>'
 
 
 def escape_tags(text: str) -> str:
     return text.replace("</document", "&lt;/document").replace("<document", "&lt;document")
+
+
+def escape_attribute(text: str) -> str:
+    """File names and headings could contain quotes or '>'; make them harmless."""
+    for char, safe in (("&", "&amp;"), ('"', "&quot;"), ("<", "&lt;"), (">", "&gt;")):
+        text = text.replace(char, safe)
+    return text
 
 
 def describe_call(call: dict) -> str:
@@ -242,7 +360,7 @@ def describe_call(call: dict) -> str:
 
 
 def unique_labels(chunks: list[Chunk]) -> list[str]:
-    """'a.pdf (page 2)', 'b.md', ... without duplicates, in order."""
+    """'a.pdf, page 2', 'b.md › Intro', ... without duplicates, in order."""
     labels: list[str] = []
     for chunk in chunks:
         if chunk.label not in labels:

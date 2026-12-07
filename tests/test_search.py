@@ -1,0 +1,137 @@
+"""Keyword search, rank fusion, and the hybrid retrieval in the agent."""
+
+from pocket_agent import ingest, llm
+from pocket_agent.agent import Agent
+from pocket_agent.search import KeywordIndex, keywords, reciprocal_rank_fusion, tokenize
+
+from .conftest import fake_embed
+
+
+def test_tokenize_lowercases_and_strips_accents():
+    assert tokenize("Είναι το Error E-17!") == ["ειναι", "το", "error", "e-17", "e", "17"]
+
+
+def test_tokenize_stems_common_endings():
+    assert tokenize("filters walked cleaning batteries glass") == [
+        "filter",
+        "walk",
+        "clean",
+        "battery",
+        "glass",
+    ]
+    assert tokenize("descale") == tokenize("descaling") == ["descal"]
+
+
+def test_keywords_drop_stopwords_and_duplicates():
+    assert keywords("What is the error code? The ERROR!") == ["error", "code"]
+    assert keywords("Ποια είναι η πίεση;") == ["ποια", "πιεση"]
+
+
+def test_bm25_prefers_rare_matching_words():
+    index = KeywordIndex(
+        ["a", "b", "c"],
+        [
+            "the pump runs every day",
+            "error E17 means the pump is blocked",
+            "every day is a good day",
+        ],
+    )
+    results = index.search("What does error E17 mean?", limit=3)
+    assert results[0][0] == "b"
+    assert results[0][2] > 0.5  # high coverage
+
+
+def test_coverage_is_low_when_the_rare_word_is_missing():
+    index = KeywordIndex(["a", "b"], ["the capital of France is Paris", "cats and dogs"])
+    (chunk_id, _score, coverage), *_ = index.search("capital of Peru", limit=2)
+    assert chunk_id == "a" and coverage < 0.5  # "peru" is rare and missing
+
+
+def test_reciprocal_rank_fusion():
+    merged = reciprocal_rank_fusion([["a", "b", "c"], ["b", "x", "a"]])
+    assert merged[0] == "b"  # good in both lists
+    assert set(merged) == {"a", "b", "c", "x"}
+
+
+def test_embedding_prefixes():
+    assert llm.embed_prefix("nomic-embed-text:latest", "query") == "search_query: "
+    assert llm.embed_prefix("nomic-embed-text", "document") == "search_document: "
+    assert llm.embed_prefix("some-other-model", "query") == ""
+
+
+# --- hybrid retrieval in the agent ---------------------------------------------
+
+
+def useless_embed(texts):
+    """An embedding model that understands nothing: every text looks the same."""
+    return [[1.0] + [0.0] * 7 for _ in texts]
+
+
+def test_keyword_search_finds_exact_codes_the_vectors_miss(config, docs):
+    (docs / "errors.md").write_text("# Error codes\n\nE-17: the water pump is blocked.")
+    ingest.ingest(config, embed_fn=useless_embed)
+    config.max_distance = -1  # vector search alone would find nothing
+    agent = Agent(config, embed_fn=useless_embed, chat_fn=lambda m: iter(["ok"]))
+    chunks = agent.retrieve("What does E-17 mean?")
+    assert chunks and chunks[0].source == "errors.md"
+    assert chunks[0].section == "Error codes"
+
+
+def test_keyword_search_can_be_switched_off(config, docs):
+    (docs / "errors.md").write_text("E-17: the water pump is blocked.")
+    ingest.ingest(config, embed_fn=useless_embed)
+    config.max_distance = -1
+    config.keyword_search = False
+    agent = Agent(config, embed_fn=useless_embed, chat_fn=lambda m: iter(["ok"]))
+    assert agent.retrieve("What does E-17 mean?") == []
+
+
+def test_citations_are_numbered_per_source(config, docs):
+    ingest.ingest(config, embed_fn=fake_embed)
+    captured = {}
+
+    def capture(messages):
+        captured["user"] = messages[-1]["content"]
+        yield "Paris [1]."
+
+    agent = Agent(config, embed_fn=fake_embed, chat_fn=capture)
+    answer = agent.ask("capital of France Eiffel")
+    assert answer.sources[0] == "france.md"
+    assert '<document id="1" source="france.md">' in captured["user"]
+
+
+def test_follow_up_questions_use_the_previous_question(config):
+    ingest.ingest(config, embed_fn=fake_embed)
+    searched = []
+
+    def recording_embed(texts):
+        searched.extend(texts)
+        return fake_embed(texts)
+
+    agent = Agent(config, embed_fn=recording_embed, chat_fn=lambda m: iter(["ok"]))
+    agent.ask("Tell me about Paris")
+    agent.ask("and the tower?")
+    assert searched[-1] == "Tell me about Paris\nand the tower?"
+
+
+def test_chunks_are_dropped_when_they_do_not_fit(config, docs):
+    (docs / "big.md").write_text(("France " + "word " * 400 + "\n\n") * 10)
+    config.context_window = 2048  # tiny model memory
+    ingest.ingest(config, embed_fn=fake_embed)
+    agent = Agent(config, embed_fn=fake_embed, chat_fn=lambda m: iter(["ok"]))
+    chunks = agent.retrieve("France")
+    words = sum(len(c.text.split()) for c in chunks)
+    assert words <= (2048 - 1536) * 0.75 or len(chunks) == 1
+
+
+def test_model_options_are_passed(config, monkeypatch):
+    ingest.ingest(config, embed_fn=fake_embed)
+    seen = {}
+
+    def fake_stream(model, messages, options=None):
+        seen["options"] = options
+        yield "ok"
+
+    monkeypatch.setattr(llm, "chat_stream", fake_stream)
+    Agent(config, embed_fn=fake_embed).ask("capital of France")
+    assert seen["options"] == {"num_ctx": 8192, "temperature": 0.2}

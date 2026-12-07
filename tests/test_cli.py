@@ -15,8 +15,8 @@ runner = CliRunner()
 @pytest.fixture
 def fake_ollama(monkeypatch):
     monkeypatch.setattr(llm, "list_models", lambda: ["llama3.2:latest", "nomic-embed-text:latest"])
-    monkeypatch.setattr(llm, "embed", lambda texts, model: fake_embed(texts))
-    monkeypatch.setattr(llm, "chat_stream", lambda model, messages: iter(["Paris!"]))
+    monkeypatch.setattr(llm, "embed", lambda texts, model, kind="document": fake_embed(texts))
+    monkeypatch.setattr(llm, "chat_stream", lambda model, messages, options=None: iter(["Paris!"]))
 
 
 @pytest.fixture
@@ -47,7 +47,7 @@ def test_wizard_custom_template_and_retry_bad_answers(fake_ollama, docs, tmp_pat
         "custom-bot",
         str(tmp_path / "missing"),  # rejected
         str(docs),
-        "3",  # custom
+        "4",  # custom
         "Talk like a pirate.",
         "1",
         "y",  # tools

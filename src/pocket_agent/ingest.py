@@ -3,7 +3,8 @@
 The steps:
   1. iter_files()  - find the files we can read (skip hidden, binary, huge files)
   2. read_file()   - get the text out of .txt / .md / .pdf / .docx
-  3. chunk_text()  - cut long text into overlapping pieces
+  3. chunk_document() - cut text into pieces, following headings and
+                     paragraphs so each piece is about one topic
   4. ingest()      - embed the pieces with Ollama and save them in ChromaDB,
                      but only for files that are new or have changed
 """
@@ -13,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,6 +30,10 @@ WORDS_PER_TOKEN = 0.75
 
 # A function that turns a list of texts into a list of vectors.
 EmbedFn = Callable[[list[str]], list[list[float]]]
+
+# Bump this when the way files are chunked or embedded changes:
+# existing agents then rebuild their index automatically on the next update.
+INDEX_VERSION = 2
 
 # ---------------------------------------------------------------------------
 # 1. Finding files
@@ -97,7 +103,16 @@ def read_file(path: Path) -> list[tuple[int | None, str]]:
         import docx
 
         document = docx.Document(str(path))
-        return [(None, "\n".join(p.text for p in document.paragraphs))]
+        lines = []
+        for paragraph in document.paragraphs:
+            # Turn Word headings into markdown headings, so chunking can use them.
+            style = paragraph.style.name if paragraph.style is not None else ""
+            level = style.removeprefix("Heading ").strip()
+            if style.startswith("Heading ") and level.isdigit() and paragraph.text.strip():
+                lines.append("#" * min(int(level), 6) + " " + paragraph.text.strip())
+            else:
+                lines.append(paragraph.text)
+        return [(None, "\n\n".join(lines))]
     raise ValueError(f"Unsupported file type: {path.suffix}")
 
 
@@ -127,6 +142,102 @@ def chunk_text(text: str, chunk_tokens: int = 800, overlap_tokens: int = 80) -> 
     return chunks
 
 
+@dataclass
+class Piece:
+    """One chunk of a file, ready to be embedded."""
+
+    text: str
+    page: int | None  # PDF page number, None for other files
+    section: str  # heading path like "Manual › Descaling", or "" if none
+
+
+MARKDOWN_TYPES = {".md", ".docx"}  # docx headings are turned into markdown above
+_HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
+
+
+def split_sections(text: str) -> list[tuple[str, str]]:
+    """Split markdown text at its headings: [(heading_path, body), ...]
+
+    "## Descaling" inside "# BrewMate Manual" gets the path
+    "BrewMate Manual › Descaling". Lines inside ``` code blocks are never
+    treated as headings.
+    """
+    sections: list[tuple[str, str]] = []
+    path: list[str] = []
+    body: list[str] = []
+    in_code = False
+
+    def flush():
+        content = "\n".join(body).strip()
+        if content:
+            sections.append((" › ".join(path), content))
+
+    for line in text.splitlines():
+        if line.strip().startswith("```"):
+            in_code = not in_code
+        match = None if in_code else _HEADING.match(line)
+        if match:
+            flush()
+            body = []
+            level = len(match.group(1))
+            path = path[: level - 1] + [match.group(2).strip()]
+        else:
+            body.append(line)
+    flush()
+    return sections
+
+
+def pack_paragraphs(text: str, chunk_tokens: int, overlap_tokens: int) -> list[str]:
+    """Group whole paragraphs into chunks of about `chunk_tokens` tokens.
+
+    Paragraphs are kept together (so a table or a list stays in one piece).
+    Only a paragraph that is bigger than a whole chunk gets cut by words.
+    If the last paragraph of a chunk is short, it is repeated at the start
+    of the next chunk, as overlap.
+    """
+    size = max(1, int(chunk_tokens * WORDS_PER_TOKEN))
+    overlap = int(overlap_tokens * WORDS_PER_TOKEN)
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+
+    chunks: list[str] = []
+    current: list[str] = []
+    current_words = 0
+    for paragraph in paragraphs:
+        words = len(paragraph.split())
+        if words > size:  # a huge paragraph: cut it by words
+            if current:
+                chunks.append("\n\n".join(current))
+            chunks.extend(chunk_text(paragraph, chunk_tokens, overlap_tokens))
+            current, current_words = [], 0
+        elif current_words + words > size:  # chunk is full: start a new one
+            chunks.append("\n\n".join(current))
+            last = current[-1]
+            last_words = len(last.split())
+            if last_words <= overlap and last_words + words <= size:
+                current, current_words = [last, paragraph], last_words + words
+            else:
+                current, current_words = [paragraph], words
+        else:
+            current.append(paragraph)
+            current_words += words
+    if current:
+        chunks.append("\n\n".join(current))
+    return chunks
+
+
+def chunk_document(
+    pages: list[tuple[int | None, str]], markdown: bool, chunk_tokens: int, overlap_tokens: int
+) -> list[Piece]:
+    """Cut a whole file (as returned by read_file) into Pieces."""
+    pieces = []
+    for page, text in pages:
+        sections = split_sections(text) if markdown else [("", text)]
+        for section, body in sections:
+            for chunk in pack_paragraphs(body, chunk_tokens, overlap_tokens):
+                pieces.append(Piece(text=chunk, page=page, section=section))
+    return pieces
+
+
 # ---------------------------------------------------------------------------
 # 4. The vector store (ChromaDB) and the index of ingested files
 # ---------------------------------------------------------------------------
@@ -149,12 +260,70 @@ def open_collection(config: AgentConfig):
     )
 
 
+def reset_collection(config: AgentConfig):
+    """Throw away all stored chunks and return a fresh, empty collection."""
+    collection = open_collection(config)
+    ids = collection.get(include=[])["ids"]
+    for start in range(0, len(ids), 1000):
+        collection.delete(ids=ids[start : start + 1000])
+    return collection
+
+
+def index_settings(config: AgentConfig) -> str:
+    """Everything that changes how chunks look. If it changes, re-embed all."""
+    return f"v{INDEX_VERSION}|{config.embed_model}|{config.chunk_size}|{config.chunk_overlap}"
+
+
 def load_index(config: AgentConfig) -> dict:
-    """index.json remembers each ingested file: {path: {mtime, size, sha256}}"""
+    """index.json: {"settings": "...", "files": {path: {mtime, size, sha256}}}"""
     path = config.home / "index.json"
     if path.exists():
-        return json.loads(path.read_text(encoding="utf-8"))
-    return {}
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if "files" in data:
+            return data
+    return {"settings": "", "files": {}}  # nothing yet (or an old format)
+
+
+def indexed_files(config: AgentConfig) -> dict:
+    return load_index(config)["files"]
+
+
+@dataclass
+class Changes:
+    """What changed in the folder since the last ingest (a quick check)."""
+
+    new: list[str] = field(default_factory=list)
+    changed: list[str] = field(default_factory=list)
+    deleted: list[str] = field(default_factory=list)
+    settings_changed: bool = False
+
+    @property
+    def count(self) -> int:
+        return len(self.new) + len(self.changed) + len(self.deleted)
+
+    def __bool__(self) -> bool:
+        return self.count > 0 or self.settings_changed
+
+
+def scan_changes(config: AgentConfig) -> Changes:
+    """Compare the folder with index.json using size and time only (fast)."""
+    index = load_index(config)
+    old = index["files"]
+    changes = Changes(settings_changed=index["settings"] != index_settings(config))
+    folder = config.folder_path.resolve()
+    if not folder.is_dir():
+        return changes
+    seen = set()
+    for path in iter_files(folder, int(config.max_file_mb * 1024 * 1024)):
+        rel = path.relative_to(folder).as_posix()
+        seen.add(rel)
+        stat = path.stat()
+        if rel not in old:
+            changes.new.append(rel)
+        elif old[rel]["mtime"] != stat.st_mtime or old[rel]["size"] != stat.st_size:
+            changes.changed.append(rel)
+    changes.deleted = [rel for rel in old if rel not in seen]
+    return changes
 
 
 def save_index(config: AgentConfig, index: dict) -> None:
@@ -182,9 +351,11 @@ class IngestResult:
     removed: list[str] = field(default_factory=list)
     unchanged: int = 0
     failed: dict[str, str] = field(default_factory=dict)  # path -> error message
+    rebuilt: bool = False  # True if settings changed and everything was re-embedded
 
     def summary(self) -> str:
-        text = (
+        text = "Rebuilt the search index (settings changed). " if self.rebuilt else ""
+        text += (
             f"{len(self.added)} added, {len(self.updated)} updated, "
             f"{len(self.removed)} removed, {self.unchanged} unchanged"
         )
@@ -207,16 +378,24 @@ def ingest(
     if embed_fn is None:
 
         def embed_fn(texts):
-            return llm.embed(texts, config.embed_model)
+            return llm.embed(texts, config.embed_model, kind="document")
 
     folder = config.folder_path.resolve()
     if not folder.is_dir():
         raise FileNotFoundError(f"Folder not found: {folder}")
 
-    collection = open_collection(config)
-    old_index = load_index(config)
-    new_index: dict = {}
     result = IngestResult()
+    index = load_index(config)
+    if index["settings"] != index_settings(config):
+        # First run, or the embedding model / chunk size changed:
+        # old vectors can't be mixed with new ones, so start again.
+        result.rebuilt = bool(index["files"])
+        collection = reset_collection(config)
+        old_index: dict = {}
+    else:
+        collection = open_collection(config)
+        old_index = index["files"]
+    new_index: dict = {}
 
     files = list(iter_files(folder, int(config.max_file_mb * 1024 * 1024)))
     for done, path in enumerate(files, start=1):
@@ -255,19 +434,24 @@ def ingest(
             collection.delete(where={"source": rel})
             result.removed.append(rel)
 
-    save_index(config, new_index)
+    save_index(config, {"settings": index_settings(config), "files": new_index})
     return result
 
 
 def _embed_file(collection, path: Path, rel: str, config: AgentConfig, embed_fn: EmbedFn):
     """Replace all chunks of one file in the database."""
-    ids, texts, metadatas = [], [], []
-    for page, text in read_file(path):
-        for i, chunk in enumerate(chunk_text(text, config.chunk_size, config.chunk_overlap)):
-            ids.append(f"{rel}::p{page or 0}::{i}")
-            texts.append(chunk)
-            # ChromaDB metadata can't be None, so 0 means "no page number".
-            metadatas.append({"source": rel, "page": page or 0})
+    markdown = path.suffix.lower() in MARKDOWN_TYPES
+    pieces = chunk_document(read_file(path), markdown, config.chunk_size, config.chunk_overlap)
+    ids, texts, to_embed, metadatas = [], [], [], []
+    for i, piece in enumerate(pieces):
+        ids.append(f"{rel}::{i}")
+        texts.append(piece.text)
+        # The file name and section help the search: a question about
+        # "descaling the coffee machine" finds the right part of the right file.
+        title = f"{rel} › {piece.section}" if piece.section else rel
+        to_embed.append(f"{title}\n\n{piece.text}")
+        # ChromaDB metadata can't be None, so 0 means "no page number".
+        metadatas.append({"source": rel, "page": piece.page or 0, "section": piece.section})
 
     collection.delete(where={"source": rel})  # remove the old version first
     if not texts:
@@ -279,5 +463,5 @@ def _embed_file(collection, path: Path, rel: str, config: AgentConfig, embed_fn:
             ids=ids[start:end],
             documents=texts[start:end],
             metadatas=metadatas[start:end],
-            embeddings=embed_fn(texts[start:end]),
+            embeddings=embed_fn(to_embed[start:end]),
         )
