@@ -75,12 +75,24 @@ TEMPLATES: dict[str, str] = {
         "and always repeat any safety warnings that apply. Never guess a value: if the "
         "manual does not give it, say so."
     ),
+    # For staff of a clinic or practice, over its OWN documents (protocols,
+    # procedures, price lists, opening hours). Not a doctor: it never diagnoses.
+    "clinic": (
+        "You are an assistant for the staff of a clinic. You answer questions about the "
+        "clinic's own documents: protocols, procedures, forms, prices, opening hours and "
+        "policies. Follow the documents exactly and quote doses, intervals and steps word for "
+        "word; never fill gaps from general knowledge. You do not diagnose or give medical "
+        "advice about a specific patient: for that, refer to a doctor. If a question "
+        "describes an emergency, say first that emergency services or the doctor on duty must "
+        "be contacted. Do not repeat personal patient details unless the question needs them."
+    ),
 }
 
 TEMPLATE_LABELS: dict[str, str] = {
     "qa": "Answer questions from my documents",
     "notes": "Summarize and explain my notes",
     "manual": "Expert on technical manuals and procedures",
+    "clinic": "Clinic assistant for staff (protocols, procedures, policies)",
     "custom": "Custom (write your own instructions)",
 }
 

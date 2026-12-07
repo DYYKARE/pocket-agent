@@ -47,7 +47,7 @@ def test_wizard_custom_template_and_retry_bad_answers(fake_ollama, docs, tmp_pat
         str(docs),
         "bad name",  # rejected
         "custom-bot",
-        "4",  # custom
+        "5",  # custom
         "Talk like a pirate.",
         "1",
         "y",  # tools

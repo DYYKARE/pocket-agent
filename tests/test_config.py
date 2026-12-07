@@ -54,3 +54,10 @@ def test_delete_agent_never_touches_user_files(config, docs):
 def test_delete_refuses_bad_names():
     with pytest.raises(ValueError):
         cfg.delete_agent("../../something")
+
+
+def test_every_template_has_a_label():
+    from pocket_agent.config import TEMPLATE_LABELS, TEMPLATES
+
+    assert set(TEMPLATES) | {"custom"} == set(TEMPLATE_LABELS)
+    assert "diagnose" in TEMPLATES["clinic"]  # the clinic template must not play doctor
