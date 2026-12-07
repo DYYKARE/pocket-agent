@@ -142,6 +142,7 @@ def ask(
             )
     printer = AnswerPrinter()
     with printer:
+        agent.guard.confirm_fn = printer.confirm
         answer = agent.ask(question, on_token=printer.on_token, on_tool=printer.on_tool)
     print_sources(answer.sources)
 

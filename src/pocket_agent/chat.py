@@ -67,6 +67,7 @@ def run_chat(config: AgentConfig, agent: Agent) -> None:
         printer = AnswerPrinter(prefix=f"[bold blue]{escape(config.name)}[/bold blue]: ")
         try:
             with printer:
+                agent.guard.confirm_fn = printer.confirm  # asks nicely during the spinner
                 last = agent.ask(question, on_token=printer.on_token, on_tool=printer.on_tool)
         except KeyboardInterrupt:
             console.print("\n[dim](stopped)[/dim]\n")

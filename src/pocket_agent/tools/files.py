@@ -1,13 +1,22 @@
-"""The built-in tools: search_files, read_file (read) and write_note (write)."""
+"""The built-in tools.
+
+search_files, read_file   need 'read'
+write_note                needs 'write'   (creates new files only)
+append_to_file            needs 'modify'  (changes a file; the user must say yes each time)
+"""
 
 from __future__ import annotations
 
 from ..ingest import SUPPORTED_EXTENSIONS, iter_files
 from ..ingest import read_file as extract_text
+from ..safety import PermissionDenied, resolve_in_sandbox
 from .base import Tool, ToolContext
 
 MAX_READ_CHARS = 6000  # don't flood a small model's memory with a huge file
 MAX_SEARCH_RESULTS = 20
+MAX_APPEND_CHARS = 20_000  # one append can't dump a huge amount of text
+# Only plain-text files can be appended to (appending to a PDF would break it).
+APPENDABLE = {".md", ".markdown", ".txt", ".text", ".org", ".rst", ".log"}
 
 
 def search_files(ctx: ToolContext, query: str) -> str:
@@ -65,6 +74,35 @@ def write_note(ctx: ToolContext, filename: str, content: str) -> str:
     return f"Saved the note as {filename}"
 
 
+def append_to_file(ctx: ToolContext, path: str, text: str) -> str:
+    """Add text to the end of an existing text file (after the user agrees)."""
+    if not text.strip():
+        return "There is no text to add."
+    if len(text) > MAX_APPEND_CHARS:
+        return f"That is too much text to add at once (max {MAX_APPEND_CHARS} characters)."
+    preview = " ".join(text.split())
+    preview = preview if len(preview) <= 80 else preview[:77] + "..."
+    # Look before asking, so the user is only asked about a real change.
+    try:
+        target = resolve_in_sandbox(ctx.guard.folder, path)
+    except PermissionDenied:
+        target = None  # the Guard below refuses it and writes it to the log
+    if target is not None:
+        if not target.is_file():
+            return f"File not found: {path}. Use write_note to create a new file."
+        if target.suffix.lower() not in APPENDABLE:
+            return f"Can only add text to plain-text files ({', '.join(sorted(APPENDABLE))})."
+    # The Guard checks the permission and the path, then asks the user.
+    safe_path = ctx.guard.check(
+        "append_to_file", path, "modify", action=f'add "{preview}" to the end of'
+    )
+    old = safe_path.read_text(encoding="utf-8", errors="replace")
+    separator = "" if not old or old.endswith("\n") else "\n"
+    with open(safe_path, "a", encoding="utf-8") as f:
+        f.write(separator + text.rstrip("\n") + "\n")
+    return f"Added {len(text)} characters to the end of {path}"
+
+
 SEARCH_FILES = Tool(
     name="search_files",
     description="Search all files in the folder for lines containing the given words.",
@@ -89,5 +127,19 @@ WRITE_NOTE = Tool(
     parameters={
         "filename": "name for the new file, e.g. summary.md",
         "content": "the text to save",
+    },
+)
+
+APPEND_TO_FILE = Tool(
+    name="append_to_file",
+    description=(
+        "Add text to the end of an existing text file in the folder "
+        "(e.g. a new entry in a log or a to-do list). The user must approve it."
+    ),
+    permission="modify",
+    func=append_to_file,
+    parameters={
+        "path": "path of the file, relative to the folder, e.g. notes/todo.md",
+        "text": "the text to add at the end",
     },
 )

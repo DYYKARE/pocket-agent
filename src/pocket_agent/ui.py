@@ -19,6 +19,7 @@ from rich.prompt import Confirm
 from . import llm
 from .config import AgentConfig
 from .ingest import IngestResult, ingest
+from .safety import ask_user
 
 console = Console()
 
@@ -151,6 +152,24 @@ class AnswerPrinter:
     def on_tool(self, description: str, allowed: bool) -> None:
         mark = "[green]✓[/green]" if allowed else "[red]✗ denied[/red]"
         console.print(f"[dim]  tool: {escape(description)}[/dim] {mark}", highlight=False)
+
+    def confirm(self, question: str) -> bool:
+        """Ask the user to allow a 'modify' action (used by the Guard).
+
+        The spinner is paused while asking. Without a terminal (e.g. a
+        script), nobody can answer, so the answer is always no.
+        """
+        if not is_interactive():
+            console.print(f"[dim]  not allowed without a terminal to ask: {escape(question)}[/dim]")
+            return False
+        spinning = self._status is not None
+        self._stop_status()
+        try:
+            return ask_user(question)
+        finally:
+            if spinning:
+                self._status = console.status("[dim]Working…[/dim]", spinner="dots")
+                self._status.start()
 
     def _stop_status(self) -> None:
         if self._status is not None:

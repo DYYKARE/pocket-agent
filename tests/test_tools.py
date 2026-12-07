@@ -182,3 +182,88 @@ def test_stops_after_too_many_tool_rounds(config):
     agent = make_tool_agent(config, tool_chat)
     answer = agent.ask("capital of France")
     assert "too many steps" in answer.text and not answer.found
+
+
+# --- append_to_file (needs 'modify' and a "yes" from the user) ----------------
+
+
+def modify_ctx(config, answer):
+    """A 'modify' agent whose user always answers `answer`; records the questions."""
+    config.permission = "modify"
+    questions = []
+
+    def confirm(question):
+        questions.append(question)
+        return answer
+
+    guard = Guard(config.folder, "modify", config.home / "actions.log", confirm)
+    return ToolContext(config, guard), questions
+
+
+def test_append_only_offered_with_modify():
+    assert "append_to_file" not in [t.name for t in tools_for("write")]
+    assert [t.name for t in tools_for("modify")][-1] == "append_to_file"
+
+
+def test_append_adds_text_after_the_user_says_yes(config, docs):
+    ctx, questions = modify_ctx(config, True)
+    text, allowed = run_tool("append_to_file", {"path": "france.md", "text": "Lyon too."}, ctx)
+    assert allowed and "Added" in text
+    assert (docs / "france.md").read_text().endswith("Eiffel Tower.\nLyon too.\n")
+    assert len(questions) == 1 and "Lyon too." in questions[0] and "france.md" in questions[0]
+    assert log_of(config) == [("append_to_file", "allowed")]
+
+
+def test_append_does_nothing_when_the_user_says_no(config, docs):
+    before = (docs / "france.md").read_text()
+    ctx, _ = modify_ctx(config, False)
+    text, allowed = run_tool("append_to_file", {"path": "france.md", "text": "x"}, ctx)
+    assert not allowed and "the user said no" in text
+    assert (docs / "france.md").read_text() == before
+    assert log_of(config) == [("append_to_file", "denied")]
+
+
+def test_append_denied_below_modify(config, docs):
+    ctx = make_ctx(config, "write")
+    text, allowed = run_tool("append_to_file", {"path": "france.md", "text": "x"}, ctx)
+    assert not allowed and "modify" in text
+
+
+@pytest.mark.parametrize("path", ["../outside.md", "/etc/hosts", ".hidden.md"])
+def test_append_cannot_escape_and_is_logged(config, tmp_path, path):
+    ctx, questions = modify_ctx(config, True)
+    text, allowed = run_tool("append_to_file", {"path": path, "text": "x"}, ctx)
+    assert not allowed and questions == []  # never even asks
+    assert log_of(config) == [("append_to_file", "denied")]
+
+
+def test_append_refuses_missing_and_binary_files_without_asking(config, docs):
+    (docs / "report.pdf").write_bytes(b"%PDF-1.4")
+    ctx, questions = modify_ctx(config, True)
+    text, _ = run_tool("append_to_file", {"path": "new.md", "text": "x"}, ctx)
+    assert "File not found" in text and not (docs / "new.md").exists()
+    text, _ = run_tool("append_to_file", {"path": "report.pdf", "text": "x"}, ctx)
+    assert "plain-text" in text
+    assert questions == []
+
+
+def test_append_limits_size(config):
+    ctx, questions = modify_ctx(config, True)
+    text, _ = run_tool("append_to_file", {"path": "france.md", "text": "x" * 20_001}, ctx)
+    assert "too much" in text and questions == []
+
+
+def test_printer_confirm_says_no_without_a_terminal(monkeypatch):
+    from pocket_agent import ui
+
+    monkeypatch.setattr(ui, "is_interactive", lambda: False)
+    monkeypatch.setattr(ui, "ask_user", lambda q: pytest.fail("should not ask"))
+    assert ui.AnswerPrinter().confirm("append_to_file: add x to notes.md") is False
+
+
+def test_printer_confirm_asks_in_a_terminal(monkeypatch):
+    from pocket_agent import ui
+
+    monkeypatch.setattr(ui, "is_interactive", lambda: True)
+    monkeypatch.setattr(ui, "ask_user", lambda q: True)
+    assert ui.AnswerPrinter().confirm("append_to_file: add x to notes.md") is True

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from ..safety import PermissionDenied, has_permission
 from .base import Tool, ToolContext
-from .files import READ_FILE, SEARCH_FILES, WRITE_NOTE
+from .files import APPEND_TO_FILE, READ_FILE, SEARCH_FILES, WRITE_NOTE
 
-ALL_TOOLS: dict[str, Tool] = {t.name: t for t in (SEARCH_FILES, READ_FILE, WRITE_NOTE)}
+ALL_TOOLS: dict[str, Tool] = {
+    t.name: t for t in (SEARCH_FILES, READ_FILE, WRITE_NOTE, APPEND_TO_FILE)
+}
 
 __all__ = ["ALL_TOOLS", "Tool", "ToolContext", "run_tool", "tools_for"]
 
