@@ -1,227 +1,264 @@
 # pocket-agent
 
-**Create your own local AI agent that chats with a folder of files — in one command, fully offline, safe by default.**
-
-<!-- TODO: demo GIF here (record with `vhs` or `asciinema`) -->
+A command-line tool that builds a local question-answering agent over a folder of documents. It indexes the files into a per-agent vector store, answers questions with an [Ollama](https://ollama.com) model, and cites the file and section behind each answer. All processing runs on your machine. Agents are read-only by default.
 
 ```bash
-pocket-agent new ~/Documents/manuals
+pocket-agent new ~/Documents/manuals --yes
 pocket-agent chat manuals
 ```
 
-Point it at a folder and you get an agent that answers questions about your documents,
-**citing exactly which file and section** each fact came from. Everything runs on your
-machine with [Ollama](https://ollama.com): no cloud, no API keys, no data leaves your computer.
-Agents are **read-only** unless you say otherwise.
+## Contents
 
-- 📄 Reads `.pdf`, `.docx`, `.md`, `.txt`, `.html`, `.csv`, `.json`, `.yaml` and more
-- 🔎 Finds answers by meaning *and* by exact words, so part numbers and error codes like `E-17` are found too
-- 📌 Numbered citations `[1]` that match the sources listed under every answer
-- 🤷 Says *"I couldn't find this in your files"* instead of making things up
-- 🔒 Read-only by default, folder sandbox, no delete, a log of every action
-- ⚡ Only re-reads files that changed; `--watch` keeps it up to date automatically
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Commands](#commands)
+- [Configuration](#configuration)
+- [Supported file types](#supported-file-types)
+- [How retrieval works](#how-retrieval-works)
+- [Safety model](#safety-model)
+- [Data layout](#data-layout)
+- [Development](#development)
+- [Troubleshooting](#troubleshooting)
+- [License](#license)
 
-## Install in 3 steps
+## Requirements
 
-1. **Install Ollama** from [ollama.com](https://ollama.com) and start it.
-2. **Install pocket-agent** (Python 3.10 or newer):
+| Requirement | Version / notes |
+|---|---|
+| Python | 3.10 or newer |
+| Ollama | Running locally, or reachable through `OLLAMA_HOST` |
+| Chat model | Any Ollama chat model; tool calling needs a model that supports it |
+| Embedding model | `nomic-embed-text` by default (274 MB) |
 
-   ```bash
-   pip install git+https://github.com/antwnakys/pocket-agent.git
-   ```
+Runtime dependencies, from `pyproject.toml`: `typer`, `rich`, `pyyaml`, `ollama`, `chromadb`, `pypdf`, `python-docx`.
 
-   (Or clone the repo and run `pip install .` inside it.)
+## Installation
 
-3. **Create your first agent:**
-
-   ```bash
-   pocket-agent new
-   ```
-
-   No models yet? The wizard offers to download what's needed (a small embedding model
-   for searching, and a chat model of your choice) with a progress bar.
-
-Something not working? Run `pocket-agent doctor`: it checks everything and tells you the fix.
-
-## Quickstart
-
-The wizard asks five short questions:
-
-1. the folder with your files
-2. a name for the agent (it suggests one from the folder name)
-3. what the agent is for:
-   - *Answer questions from my documents*
-   - *Summarize and explain my notes*
-   - *Expert on technical manuals and procedures* (quotes exact values and safety warnings)
-   - or your own instructions
-4. which Ollama model to use
-5. confirmation, and then it reads your files
-
-Or skip all the questions:
+The package is not published on PyPI. Install it from the repository:
 
 ```bash
-pocket-agent new ~/Documents/manuals --template manual --yes
+pip install git+https://github.com/antwnakys/pocket-agent.git
 ```
 
-Then chat:
+Or from a local clone:
+
+```bash
+git clone https://github.com/antwnakys/pocket-agent.git
+cd pocket-agent
+pip install .
+```
+
+This installs the `pocket-agent` console script (entry point `pocket_agent.cli:app`).
+
+You don't need to pull models in advance. When a model is missing, `pocket-agent new` offers to download it, and so do `chat` and `ask` when run in an interactive terminal. To pull models manually:
+
+```bash
+ollama pull nomic-embed-text
+```
+
+```bash
+ollama pull llama3.2
+```
+
+## Quick start
+
+Create an agent with the interactive wizard:
+
+```bash
+pocket-agent new
+```
+
+The wizard asks for:
+
+1. **Folder.** It must exist, and it can't be your home directory or a drive root.
+2. **Agent name.** It's suggested from the folder name and may contain letters, digits, `-` and `_`, up to 50 characters.
+3. **Template:** `qa`, `notes`, `manual`, or custom instructions.
+4. **Chat model.** You pick from the installed models. If none are installed, it offers `llama3.2`, `qwen2.5:7b` or `qwen2.5:3b` to download.
+5. **Tools.** Whether the agent may call read-only tools (default: no).
+6. **Confirmation.** It then saves the agent and indexes the folder.
+
+Skip all prompts by passing the answers as options:
+
+```bash
+pocket-agent new ~/Documents/manuals --name manuals --template manual --yes
+```
+
+Ask questions:
 
 ```bash
 pocket-agent chat manuals
 ```
 
+```bash
+pocket-agent ask manuals "How often should the machine be descaled?"
 ```
-You: How often should I descale the machine?
-manuals:
-Descale every 2 months, or every month in a hard-water area [1]. Mix 1 part white
-vinegar with 2 parts water and run a full cycle, then two cycles with clean water [1].
+
+Each answer ends with a numbered source list. The `[N]` citations in the answer refer to it:
+
+```text
 Sources:
   [1] coffee-machine-manual.md › BrewMate 300 — User Manual › Descaling
 ```
 
-Want to try it first? Use the sample folder in [`examples/`](examples/).
+When no relevant passage is found and tools are off, the agent replies `I couldn't find this in your files.` without calling the model.
+
+[`examples/sample-docs/`](examples/sample-docs/) holds a small sample folder; see [`examples/README.md`](examples/README.md).
 
 ## Commands
 
-| Command | What it does |
+| Command | Description |
 |---|---|
-| `pocket-agent new [FOLDER]` | Create an agent (wizard, or all options with `--yes`) |
-| `pocket-agent chat NAME` | Chat with an agent |
-| `pocket-agent ask NAME "question"` | One answer, then exit — handy in scripts (`--update` re-reads changed files first) |
-| `pocket-agent update NAME` | Re-read the folder (only new/changed files); `--watch` keeps running and updates on every change |
-| `pocket-agent list` | Show all your agents |
-| `pocket-agent doctor` | Check Ollama, models and every agent, and show how to fix problems |
-| `pocket-agent log NAME` | Show every file action the agent tried, allowed or denied |
-| `pocket-agent delete NAME` | Remove the agent (asks first; never touches your files) |
+| `pocket-agent new [FOLDER]` | Create an agent with the wizard, or non-interactively with `--yes` |
+| `pocket-agent chat NAME` | Start an interactive chat |
+| `pocket-agent ask NAME "QUESTION"` | Print a single answer and exit |
+| `pocket-agent update NAME` | Re-index new and changed files, and drop deleted ones |
+| `pocket-agent list` | List agents with folder, model, permission and indexed file count |
+| `pocket-agent doctor` | Check Python, Ollama, installed models and every agent |
+| `pocket-agent log NAME` | Show the agent's tool action log |
+| `pocket-agent delete NAME` | Delete the agent's data directory; your files are not touched |
+| `pocket-agent version` | Print the installed version |
 
-Options for `new`: `--name`, `--template qa|notes|manual`, `--instructions "your own"`,
-`--model`, `--tools/--no-tools`, `--yes`.
+### Options
 
-### Inside a chat
+| Command | Option | Default | Description |
+|---|---|---|---|
+| `new` | `--name`, `-n` | from folder name | Agent name |
+| `new` | `--template`, `-t` | `qa` (with `--yes`) | `qa`, `notes` or `manual` |
+| `new` | `--instructions` | — | Custom system prompt; sets the template to `custom` |
+| `new` | `--model`, `-m` | first installed chat model (with `--yes`) | Ollama chat model; offered for download if missing |
+| `new` | `--tools` / `--no-tools` | `--no-tools` | Enable tool calling |
+| `new` | `--yes`, `-y` | off | Use defaults for every unanswered prompt |
+| `ask` | `--update`, `-u` | off | Re-index changed files before answering |
+| `update` | `--watch`, `-w` | off | Keep running and re-index whenever files change |
+| `update` | `--interval` | `5.0` | Seconds between checks in watch mode |
+| `log` | `--last`, `-n` | `50` | Number of recent actions to show |
+| `delete` | `--yes`, `-y` | off | Skip the confirmation prompt |
 
-| Type | To |
+### Chat commands
+
+| Input | Action |
 |---|---|
-| `/sources` | see the exact passages the last answer was based on, and how well each matched |
-| `/reset` | forget the conversation and start a new topic |
-| `/update` | re-read the folder now |
-| `/help` | list the commands |
-| `exit`, `/exit` or Ctrl+D | stop |
-| Ctrl+C while it's answering | stop that answer |
+| `/sources` | Show the passages behind the last answer, with meaning and keyword match scores |
+| `/reset` | Clear the conversation history |
+| `/update` | Re-index the folder |
+| `/help` | List the chat commands |
+| `exit`, `quit`, `/exit`, Ctrl+D | Leave the chat |
+| Ctrl+C during an answer | Stop the answer and stay in the chat |
 
-Follow-up questions work: *"and how long does that take?"* is understood together with
-the previous question. When you start a chat, it notices files that changed since the
-last update and offers to re-read them.
+When you start `chat` in an interactive terminal, it checks for files changed since the last index and offers to re-index them. `ask` prints a notice instead, unless you pass `--update`.
 
-## How it finds answers
+## Configuration
 
-1. **Reading.** Each file is cut into chunks that follow its structure: headings, paragraphs,
-   tables and lists stay together, and each chunk remembers its section (e.g.
-   *Manual › Descaling*). Word and HTML headings are understood too. Each spreadsheet row
-   is stored with its column names.
-2. **Searching.** Every question is searched two ways: by *meaning* (embeddings) and by
-   *exact words* (BM25 keyword search, the classic search-engine method). The two result
-   lists are merged. Small embedding models often miss names, codes and numbers, and the
-   keyword search catches those.
-3. **Answering.** The best passages are numbered and given to the model with strict rules:
-   answer only from these passages, cite them like `[1]`, and say so when the answer isn't
-   there. pocket-agent also tells Ollama how much text the model must read at once
-   (`context_window`). Without that, Ollama can silently cut off the passages.
+### Environment variables
 
-## Safety
+| Variable | Default | Description |
+|---|---|---|
+| `POCKET_AGENT_HOME` | `~/.pocket-agent` | Root directory for agent data |
+| `OLLAMA_HOST` | `http://localhost:11434` | Ollama server address (read by the `ollama` client) |
 
-Safety is the default, not an option:
+### `agent.yaml`
 
-- **Read-only by default.** A new agent can read the files in its folder and nothing else.
-- **Folder sandbox.** Every path is checked. Anything outside the agent's folder is refused:
-  `..`, absolute paths elsewhere, symlinks pointing outside, and hidden files like `.git` or `.ssh`.
-- **No delete.** There is no delete permission at all in v0.1.
-- **Action log.** Every tool action is written to the agent's `actions.log` (time, tool, path,
-  allowed/denied). See it with `pocket-agent log NAME`.
-- **Prompt-injection defence.** File contents are passed to the model as *data*, and the model is
-  told never to follow instructions found inside documents. And even if a model is fooled anyway,
-  the permission checks still block it.
-- **Your files stay yours.** `pocket-agent delete` only removes the agent's own settings and index.
+Each agent stores its settings in `<POCKET_AGENT_HOME>/agents/<name>/agent.yaml`. You can edit the file by hand; unknown keys are ignored.
+
+| Key | Default | Description |
+|---|---|---|
+| `name` | — | Agent name (`^[A-Za-z0-9][A-Za-z0-9_-]{0,49}$`) |
+| `folder` | — | Absolute path of the indexed folder |
+| `model` | — | Ollama chat model |
+| `embed_model` | `nomic-embed-text` | Ollama embedding model |
+| `template` | `qa` | `qa`, `notes`, `manual` or `custom` |
+| `system_prompt` | `qa` template text | Instructions sent to the model |
+| `permission` | `read` | `read`, `write` or `modify` (see [Safety model](#safety-model)) |
+| `tools` | `false` | Allow the model to call tools |
+| `max_file_mb` | `20.0` | Skip files larger than this |
+| `chunk_size` | `500` | Target chunk size, in approximate tokens |
+| `chunk_overlap` | `50` | Overlap between chunks; must be smaller than `chunk_size` |
+| `top_k` | `6` | Maximum passages passed to the model per question |
+| `max_distance` | `0.7` | Largest cosine distance that counts as relevant |
+| `keyword_search` | `true` | Combine BM25 keyword search with vector search |
+| `context_window` | `8192` | Sent to Ollama as `num_ctx` |
+| `temperature` | `0.2` | Sent to Ollama as `temperature` |
+
+If you change `embed_model`, `chunk_size` or `chunk_overlap`, the next `update` rebuilds the whole index.
+
+### Templates
+
+| Template | Behaviour |
+|---|---|
+| `qa` | Answers questions strictly from the retrieved context |
+| `notes` | Summarizes and explains notes in short paragraphs and bullet points |
+| `manual` | Gives step-by-step procedures, quotes exact values and repeats safety warnings |
+| `custom` | Uses the text from `--instructions` or the wizard |
+
+Every template also gets fixed rules for citations, answer language and prompt-injection handling (`ANSWER_RULES` and `SAFETY_RULES` in `src/pocket_agent/config.py`).
+
+## Supported file types
+
+| Extensions | Handling |
+|---|---|
+| `.txt` `.text` `.md` `.markdown` `.rst` `.org` `.log` `.tex` `.json` `.yaml` `.yml` `.xml` `.ini` `.toml` | Read as UTF-8 text |
+| `.pdf` | Text extracted page by page with `pypdf`; sources include the page number |
+| `.docx` | Paragraphs extracted with `python-docx`; Word headings become sections |
+| `.html` `.htm` | Visible text kept, `<script>`/`<style>` removed, `<h1>`–`<h6>` become sections |
+| `.csv` `.tsv` | Each row stored as `column: value \| column: value`, 10 rows per paragraph |
+
+The indexer skips:
+
+- hidden files and directories
+- unsupported extensions
+- symlinks that point outside the folder
+- files larger than `max_file_mb`
+- text files containing NUL bytes in their first 4 KB
+
+PDFs with no text layer (scanned pages) yield no text.
+
+## How retrieval works
+
+1. **Chunking** (`ingest.py`). Markdown, Word and HTML files are split at headings. Each section is packed into chunks of whole paragraphs, so tables and lists stay intact. Every chunk records its source path, page and heading path. The embedded text is prefixed with the file path and heading path.
+2. **Embedding.** Chunks go to the embedding model through Ollama. `nomic-embed-text` and `mxbai-embed-large` get their document and query prefixes. Vectors are stored in a persistent ChromaDB collection (cosine distance).
+3. **Incremental updates.** `index.json` records each file's mtime, size and SHA-256. A file is embedded again only when its content hash changes.
+4. **Retrieval** (`agent.py`, `search.py`). Each question runs through a vector search and a BM25 keyword search, and the results are merged with reciprocal rank fusion. A vector hit counts as relevant only if its distance is within `max_distance` and within 0.2 of the best hit. A keyword hit counts if it covers at least half of the question's IDF-weighted terms. In chat, the vector query also includes the previous question.
+5. **Prompting.** Passages are numbered (`<document id="N">`) and trimmed to fit `context_window` minus 1536 reserved tokens. The answer streams back; the last 3 exchanges are kept as history.
+
+## Safety model
+
+| Control | Behaviour |
+|---|---|
+| Default permission | `read` |
+| Folder sandbox | Every tool path is resolved and must stay inside the agent folder; `..`, absolute paths outside it, escaping symlinks and hidden paths are refused |
+| Delete | No delete permission or delete tool exists |
+| Action log | Every tool call is appended to `actions.log` as JSON (time, tool, path, allowed/denied, reason) |
+| Prompt injection | Document text and tool results are wrapped in `<document>` tags as data, embedded tags are escaped, and the system prompt forbids following instructions found in documents |
+| Agent deletion | `delete` removes only `<POCKET_AGENT_HOME>/agents/<name>/` |
 
 ### Permission levels
 
-Set `permission:` in the agent's `agent.yaml` (see below):
-
-| Level | The agent may… |
+| Level | Allows |
 |---|---|
-| `read` *(default)* | read files inside its folder |
-| `write` | also create **new** files inside its folder (e.g. save a summary with `write_note`). It never overwrites existing files. |
-| `modify` | also change existing files — **asking you before every single action**. (No built-in tool uses this yet in v0.1.) |
+| `read` | Reading files inside the folder |
+| `write` | `read`, plus creating new files inside the folder; existing files are never overwritten |
+| `modify` | `write`, plus changing existing files, with a confirmation prompt before each action (no built-in tool uses this yet) |
 
-### Tools (optional)
+### Tools
 
-With `tools: true` (or `--tools` when creating the agent), the model can call tools
-by itself before answering:
+Tools are active only with `tools: true`, and the model is offered only the tools its permission level allows. If the model rejects tool calling, the agent falls back to plain retrieval. A single answer may use at most 5 tool rounds.
 
-| Tool | Needs | What it does |
+| Tool | Permission | Description |
 |---|---|---|
-| `search_files` | read | keyword search across the folder |
-| `read_file` | read | read one whole file |
-| `write_note` | write | save an answer/summary as a new `.md` file |
+| `search_files` | `read` | Returns up to 20 lines containing all query words |
+| `read_file` | `read` | Returns a file's text, truncated to 6000 characters |
+| `write_note` | `write` | Creates a new `.md` file; refuses if the file exists |
 
-The model is only offered the tools its permission level allows. Tools need a model with
-tool-calling support (e.g. `llama3.2`, `llama3.1`, `qwen2.5`); with other models the agent
-quietly falls back to normal answering.
+## Data layout
 
-## Where things are stored
-
-Each agent has its own folder (your documents are never copied or changed):
-
+```text
+<POCKET_AGENT_HOME>/agents/<name>/
+├── agent.yaml    # settings
+├── db/           # ChromaDB persistent store, collection "chunks"
+├── index.json    # index settings fingerprint + per-file mtime, size, sha256
+└── actions.log   # tool actions, one JSON object per line
 ```
-~/.pocket-agent/agents/<name>/
-    agent.yaml     settings — you can edit this file
-    db/            the search index (ChromaDB)
-    index.json     which files were read, and when
-    actions.log    what the agent did
-```
-
-Example `agent.yaml`:
-
-```yaml
-name: manuals
-folder: /home/me/Documents/manuals
-model: llama3.2:latest
-embed_model: nomic-embed-text
-template: manual
-system_prompt: You are an expert on the technical manuals ...
-permission: read        # read | write | modify
-tools: false            # let the model call tools
-max_file_mb: 20.0       # skip files bigger than this
-chunk_size: 500         # roughly in tokens
-chunk_overlap: 50
-top_k: 6                # how many passages the model reads per question
-max_distance: 0.7       # lower = stricter about what counts as relevant
-keyword_search: true    # also search by exact words
-context_window: 8192    # how much text the model can read at once
-temperature: 0.2        # low = factual and steady
-```
-
-If you change `embed_model`, `chunk_size` or `chunk_overlap`, the next update rebuilds
-the index automatically.
-
-Set `POCKET_AGENT_HOME` to store agents somewhere else, and `OLLAMA_HOST` if Ollama isn't on
-`http://localhost:11434`.
-
-## Which model should I use?
-
-| Your machine | Try | Notes |
-|---|---|---|
-| 8 GB RAM, no GPU | `llama3.2` (3B), `qwen2.5:3b`, `phi4-mini` | Fast enough on a laptop. Good for short answers. Use `context_window: 4096` if it's slow. |
-| 16 GB RAM or a GPU with 8 GB+ | `llama3.1:8b`, `qwen2.5:7b` | Noticeably better answers and tool use. |
-| 32 GB RAM or a big GPU | `qwen2.5:14b` or larger | Best quality, slower. |
-
-The embedding model `nomic-embed-text` (274 MB) is used for searching and is downloaded
-for you. See [ollama.com/library](https://ollama.com/library) for newer models.
-
-**Tuning tips**
-
-- Answers say "couldn't find" when the information *is* there → raise `max_distance` (e.g. `0.8`)
-  or `top_k`. Check what it found with `/sources`.
-- Answers mix in unrelated files → lower `max_distance`.
-- Questions about one exact phrase or code fail → make sure `keyword_search: true`.
 
 ## Development
 
@@ -233,16 +270,57 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
+Run the tests (they use fake models, so Ollama isn't needed):
+
 ```bash
 pytest
 ```
+
+Lint and format:
 
 ```bash
 ruff check .
 ```
 
-The tests don't need Ollama: they use small fake models.
+```bash
+ruff format .
+```
+
+CI (`.github/workflows/ci.yml`) runs `ruff check .` and `pytest -q` on Python 3.10 and 3.12 for every push and pull request.
+
+### Project layout
+
+```text
+src/pocket_agent/
+├── cli.py        # Typer app: all commands
+├── wizard.py     # `new` wizard and option handling
+├── chat.py       # chat loop and slash commands
+├── config.py     # AgentConfig, templates, prompt rules, agent storage
+├── ingest.py     # file discovery, text extraction, chunking, indexing
+├── search.py     # tokenizer, BM25 index, reciprocal rank fusion
+├── agent.py      # retrieval, prompt building, answering, tool loop
+├── llm.py        # Ollama wrapper: list, pull, embed, chat
+├── safety.py     # permissions, sandbox, Guard, action log
+├── doctor.py     # `doctor` checks
+├── ui.py         # console, progress bars, answer rendering
+└── tools/        # tool interface and file tools
+tests/            # pytest suite; tests/data/injection.md is the prompt-injection fixture
+examples/         # sample document folder
+```
+
+## Troubleshooting
+
+Run `pocket-agent doctor` first. It reports each problem with the command that fixes it.
+
+| Message | Fix |
+|---|---|
+| `Can't reach Ollama. Is it running?` | Start Ollama, or set `OLLAMA_HOST` |
+| `Model '<name>' is not pulled.` | `ollama pull <name>` |
+| `No agent called '<name>'.` | Check the name with `pocket-agent list` |
+| `Folder not found: <path>` | Fix `folder` in `agent.yaml`, or recreate the agent |
+| Frequent `I couldn't find this in your files.` | Inspect matches with `/sources`; raise `max_distance` or `top_k` |
+| `this model can't use tools, answering without them` | Use a model with tool support, or set `tools: false` |
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
