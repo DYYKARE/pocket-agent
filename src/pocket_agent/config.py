@@ -176,11 +176,18 @@ def load_config(name: str) -> AgentConfig:
         raise FileNotFoundError(f"No agent called {name!r}. Run `pocket-agent list` to see them.")
     with open(path, encoding="utf-8") as f:
         data = yaml.safe_load(f) or {}
-    # Ignore unknown keys so old/new config files still load.
-    known = {f.name for f in fields(AgentConfig)}
-    config = AgentConfig(**{k: v for k, v in data.items() if k in known})
+    config = config_from_dict(data)
     config.validate()
     return config
+
+
+def config_from_dict(data) -> AgentConfig:
+    """Make settings from the contents of an agent.yaml file."""
+    if not isinstance(data, dict):
+        raise ValueError("agent.yaml is not valid (expected 'key: value' lines).")
+    # Ignore unknown keys so old/new config files still load.
+    known = {f.name for f in fields(AgentConfig)}
+    return AgentConfig(**{k: v for k, v in data.items() if k in known})
 
 
 def list_agents() -> list[str]:
@@ -188,7 +195,9 @@ def list_agents() -> list[str]:
     root = agents_dir()
     if not root.exists():
         return []
-    return sorted(p.name for p in root.iterdir() if (p / "agent.yaml").exists())
+    return sorted(
+        p.name for p in root.iterdir() if is_valid_name(p.name) and (p / "agent.yaml").exists()
+    )
 
 
 def delete_agent(name: str) -> None:

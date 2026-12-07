@@ -298,6 +298,54 @@ def delete(
     console.print(f"[green]✓[/green] Agent {name} deleted.")
 
 
+@app.command("export")
+def export_command(
+    name: str,
+    file: str = typer.Argument(None, help="Zip file to write (default: NAME.zip)."),
+    force: bool = typer.Option(False, "--force", "-f", help="Overwrite an existing file."),
+) -> None:
+    """Save an agent (settings + search index) to a zip, to move it to another computer."""
+    from pathlib import Path
+
+    from .share import export_agent
+
+    config = load_or_exit(name)
+    target = Path(file or f"{name}.zip").expanduser()
+    if target.exists() and not force:
+        console.print(
+            f"[red]✗[/red] {escape(str(target))} already exists. Use --force to replace it."
+        )
+        raise typer.Exit(1)
+    try:
+        count = export_agent(config, target)
+    except OSError as error:
+        console.print(f"[red]✗[/red] Could not write {escape(str(target))}: {escape(str(error))}")
+        raise typer.Exit(1) from None
+    console.print(f"[green]✓[/green] Saved {count} files to {escape(str(target))}")
+    console.print(
+        "[dim]Your documents are not included, but the index holds their text: "
+        "share this file only with people who may read them.[/dim]"
+    )
+
+
+@app.command("import")
+def import_command(
+    file: str = typer.Argument(..., help="A zip made with `pocket-agent export`."),
+    folder: str = typer.Option(None, "--folder", help="Where the documents are on this computer."),
+    name: str = typer.Option(None, "--name", "-n", help="Name for the imported agent."),
+) -> None:
+    """Add an agent from a zip made with `pocket-agent export`."""
+    from .share import import_agent
+
+    try:
+        config = import_agent(file, folder=folder, name=name)
+    except (OSError, ValueError) as error:
+        console.print(f"[red]✗[/red] {escape(str(error))}")
+        raise typer.Exit(1) from None
+    console.print(f"[green]✓[/green] Imported agent [bold]{config.name}[/bold] for {config.folder}")
+    console.print(f"Next: pocket-agent update {config.name}   (picks up any changed files)")
+
+
 @app.command()
 def log(
     name: str,
