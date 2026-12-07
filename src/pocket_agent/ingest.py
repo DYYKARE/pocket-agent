@@ -438,6 +438,7 @@ class IngestResult:
     removed: list[str] = field(default_factory=list)
     unchanged: int = 0
     failed: dict[str, str] = field(default_factory=dict)  # path -> error message
+    empty: list[str] = field(default_factory=list)  # files with no readable text
     rebuilt: bool = False  # True if settings changed and everything was re-embedded
 
     def summary(self) -> str:
@@ -448,6 +449,8 @@ class IngestResult:
         )
         if self.failed:
             text += f", {len(self.failed)} failed"
+        if self.empty:
+            text += f", {len(self.empty)} without text"
         return text
 
 
@@ -501,7 +504,7 @@ def ingest(
                 result.unchanged += 1
             else:
                 try:
-                    _embed_file(collection, path, rel, config, embed_fn)
+                    chunks = _embed_file(collection, path, rel, config, embed_fn)
                 except Exception as error:  # a broken PDF should not stop everything
                     result.failed[rel] = str(error)
                     if old:
@@ -510,6 +513,8 @@ def ingest(
                         on_progress(rel, done, len(files))
                     continue
                 (result.updated if old else result.added).append(rel)
+                if chunks == 0:
+                    result.empty.append(rel)
             new_index[rel] = {"mtime": stat.st_mtime, "size": stat.st_size, "sha256": digest}
 
         if on_progress:
@@ -525,8 +530,8 @@ def ingest(
     return result
 
 
-def _embed_file(collection, path: Path, rel: str, config: AgentConfig, embed_fn: EmbedFn):
-    """Replace all chunks of one file in the database."""
+def _embed_file(collection, path: Path, rel: str, config: AgentConfig, embed_fn: EmbedFn) -> int:
+    """Replace all chunks of one file in the database. Returns the number of chunks."""
     markdown = path.suffix.lower() in MARKDOWN_TYPES
     pieces = chunk_document(read_file(path), markdown, config.chunk_size, config.chunk_overlap)
     ids, texts, to_embed, metadatas = [], [], [], []
@@ -542,7 +547,7 @@ def _embed_file(collection, path: Path, rel: str, config: AgentConfig, embed_fn:
 
     collection.delete(where={"source": rel})  # remove the old version first
     if not texts:
-        return
+        return 0
     batch = 32  # embed a few chunks at a time
     for start in range(0, len(texts), batch):
         end = start + batch
@@ -552,3 +557,4 @@ def _embed_file(collection, path: Path, rel: str, config: AgentConfig, embed_fn:
             metadatas=metadatas[start:end],
             embeddings=embed_fn(to_embed[start:end]),
         )
+    return len(texts)

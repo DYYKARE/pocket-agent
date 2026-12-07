@@ -186,6 +186,100 @@ def watch_folder(config: cfg.AgentConfig, interval: float, rounds: int | None = 
         console.print("\nStopped watching.")
 
 
+@app.command("eval")
+def eval_command(
+    name: str,
+    questions: str = typer.Argument(..., help="YAML file with questions (see docs/usage.md)."),
+    answers: bool = typer.Option(
+        False, "--answers", "-a", help="Also generate answers and check expect_answer."
+    ),
+    json_output: bool = typer.Option(False, "--json", help="Print the results as JSON."),
+    fail_under: float = typer.Option(
+        None, "--fail-under", help="Exit with code 1 if the hit rate is below this (0-1)."
+    ),
+) -> None:
+    """Measure how well the agent finds the right passages for known questions."""
+    import json
+
+    from .agent import Agent
+    from .evaluate import load_cases, run_eval
+
+    config = load_or_exit(name)
+    try:
+        cases = load_cases(questions)
+    except Exception as error:  # missing file, YAML syntax error, wrong format
+        console.print(f"[red]✗[/red] Can't read {escape(questions)}: {escape(str(error))}")
+        raise typer.Exit(1) from None
+
+    needed = [config.embed_model] + ([config.model] if answers else [])
+    if not ensure_ollama_ready(*needed):
+        raise typer.Exit(1)
+    agent = Agent(config)
+    report = run_eval(agent, cases, answers=answers)
+
+    if json_output:
+        data = {
+            "scores": report.scores(),
+            "cases": [
+                {
+                    "question": r.case.question,
+                    "passed": r.passed,
+                    "rank": r.rank,
+                    "retrieved": r.retrieved,
+                    "answer": r.answer,
+                    "answer_ok": r.answer_ok,
+                }
+                for r in report.results
+            ],
+        }
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+    else:
+        print_eval_report(report)
+
+    if fail_under is not None and (report.hit_rate or 0.0) < fail_under:
+        raise typer.Exit(1)
+
+
+def print_eval_report(report) -> None:
+    table = Table("#", "Question", "Expected", "Result", "Best passage")
+    for number, r in enumerate(report.results, start=1):
+        case = r.case
+        if case.expect_not_found:
+            expected = "nothing"
+            outcome = "found nothing" if not r.retrieved else f"found {len(r.retrieved)}"
+        elif case.expect_source:
+            expected = ", ".join(case.expect_source)
+            outcome = f"rank {r.rank}" if r.rank else "missed"
+        else:
+            expected, outcome = "-", "-"
+        if r.answer_ok is not None:
+            outcome += ", answer ok" if r.answer_ok else ", answer wrong"
+        mark = "[green]✓[/green]" if r.passed else "[red]✗[/red]"
+        table.add_row(
+            str(number),
+            escape(case.question[:60]),
+            escape(expected),
+            f"{mark} {escape(outcome)}",
+            escape(r.retrieved[0] if r.retrieved else "-"),
+        )
+    console.print(table)
+    labels = {
+        "hit_rate": "Hit rate",
+        "mrr": "MRR",
+        "not_found_accuracy": "Not-found accuracy",
+        "answer_accuracy": "Answer accuracy",
+    }
+    for key, value in report.scores().items():
+        if value is not None:
+            console.print(
+                f"{labels[key]:<20} {value:.0%}"
+                if key != "mrr"
+                else f"{labels[key]:<20} {value:.2f}"
+            )
+    passed = sum(r.passed for r in report.results)
+    console.print(f"{passed}/{len(report.results)} questions passed.")
+
+
 @app.command()
 def delete(
     name: str,

@@ -199,7 +199,7 @@ from pocket_agent.ingest import ingest
 from pocket_agent.agent import Agent
 
 config = load_config("manuals")
-ingest(config)                      # incremental re-index
+ingest(config)  # incremental re-index
 agent = Agent(config)
 answer = agent.ask("What does error E-17 mean?", on_token=lambda t: print(t, end=""))
 print(answer.sources, answer.found)

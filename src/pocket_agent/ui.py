@@ -97,6 +97,11 @@ def ingest_with_progress(config: AgentConfig) -> IngestResult:
     console.print(f"[green]✓[/green] {result.summary()}")
     for name, error in result.failed.items():
         console.print(f"  [yellow]![/yellow] Could not read {name}: {error}")
+    for name in result.empty:
+        hint = (
+            " (a scanned PDF? see 'OCR' in docs/usage.md)" if name.lower().endswith(".pdf") else ""
+        )
+        console.print(f"  [yellow]![/yellow] No text found in {escape(name)}{hint}")
     return result
 
 
