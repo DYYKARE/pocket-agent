@@ -8,13 +8,19 @@ from __future__ import annotations
 
 import typer
 from rich.markup import escape
-from rich.prompt import Prompt
 from rich.table import Table
 
 from . import __version__
 from . import config as cfg
-from .ingest import indexed_files
-from .ui import console, ensure_ollama_ready, ingest_with_progress
+from .ingest import indexed_files, scan_changes
+from .ui import (
+    AnswerPrinter,
+    console,
+    ensure_ollama_ready,
+    ingest_with_progress,
+    is_interactive,
+    print_sources,
+)
 
 app = typer.Typer(
     help="Create local AI agents that chat with your files. Runs offline on Ollama.",
@@ -103,51 +109,81 @@ def list_command() -> None:
 
 @app.command()
 def chat(name: str) -> None:
-    """Start chatting with an agent (type 'exit' to stop)."""
+    """Start chatting with an agent (type /help inside for commands)."""
+    from .chat import offer_update, run_chat
+
     config = load_or_exit(name)
     agent = make_agent(config)
-    console.print(
-        f"Chatting with [bold]{name}[/bold] about {config.folder}\n"
-        "[dim]Type 'exit' or press Ctrl+D to stop.[/dim]\n"
-    )
-    while True:
-        try:
-            question = Prompt.ask("[bold green]You[/bold green]").strip()
-        except (KeyboardInterrupt, EOFError):
-            console.print()
-            break
-        if question.lower() in {"exit", "quit", ":q"}:
-            break
-        if not question:
-            continue
-        console.print(f"[bold blue]{name}[/bold blue]: ", end="")
-        answer = agent.ask(question, on_token=print_token, on_tool=print_tool)
-        console.print()
-        print_sources(answer.sources)
-        console.print()
+    if is_interactive():
+        offer_update(config, agent)
+    run_chat(config, agent)
 
 
 @app.command()
-def ask(name: str, question: str) -> None:
+def ask(
+    name: str,
+    question: str,
+    update_first: bool = typer.Option(
+        False, "--update", "-u", help="Re-read changed files before answering."
+    ),
+) -> None:
     """Ask one question and print the answer (good for scripts)."""
     config = load_or_exit(name)
     agent = make_agent(config)
-    answer = agent.ask(question, on_token=print_token, on_tool=print_tool)
-    console.print()
+    if update_first:
+        ingest_with_progress(config)
+        agent.refresh()
+    else:
+        changes = scan_changes(config)
+        if changes:
+            console.print(
+                f"[dim](Some files changed since the last update. "
+                f"Use --update, or run: pocket-agent update {escape(name)})[/dim]"
+            )
+    printer = AnswerPrinter()
+    with printer:
+        answer = agent.ask(question, on_token=printer.on_token, on_tool=printer.on_tool)
     print_sources(answer.sources)
 
 
 @app.command()
-def update(name: str) -> None:
+def update(
+    name: str,
+    watch: bool = typer.Option(
+        False, "--watch", "-w", help="Keep running and update whenever files change."
+    ),
+    interval: float = typer.Option(5.0, help="With --watch: seconds between checks."),
+) -> None:
     """Re-read the agent's folder (only new or changed files are processed)."""
     config = load_or_exit(name)
     if not ensure_ollama_ready(config.embed_model):
         raise typer.Exit(1)
     try:
         ingest_with_progress(config)
+        if watch:
+            watch_folder(config, interval)
     except FileNotFoundError as error:
         console.print(f"[red]✗[/red] {error}")
         raise typer.Exit(1) from None
+
+
+def watch_folder(config: cfg.AgentConfig, interval: float, rounds: int | None = None) -> None:
+    """Check the folder every `interval` seconds; update when something changed.
+
+    `rounds` limits the number of checks (used by the tests); None = forever.
+    """
+    import time
+
+    console.print(f"[dim]Watching {escape(config.folder)} for changes. Press Ctrl+C to stop.[/dim]")
+    try:
+        while rounds is None or rounds > 0:
+            time.sleep(interval)
+            if scan_changes(config):
+                ingest_with_progress(config)
+            if rounds is not None:
+                rounds -= 1
+    except KeyboardInterrupt:
+        console.print("\nStopped watching.")
 
 
 @app.command()
@@ -199,27 +235,6 @@ def log(
 def version() -> None:
     """Show the installed version."""
     console.print(f"pocket-agent {__version__}")
-
-
-# --- printing helpers --------------------------------------------------------
-
-
-def print_token(text: str) -> None:
-    # markup=False: the model's text could contain [brackets] that rich would
-    # otherwise try to read as colour codes.
-    console.print(text, end="", markup=False, highlight=False)
-
-
-def print_tool(description: str, allowed: bool) -> None:
-    mark = "[green]✓[/green]" if allowed else "[red]✗ denied[/red]"
-    console.print(f"\n[dim]  tool: {escape(description)}[/dim] {mark}", highlight=False)
-
-
-def print_sources(sources: list[str]) -> None:
-    if sources:
-        console.print("[dim]Sources:[/dim]")
-        for number, source in enumerate(sources, start=1):
-            console.print(f"[dim]  [{number}] {escape(source)}[/dim]", highlight=False)
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 
 from rich.console import Console
+from rich.markup import escape
 from rich.progress import (
     BarColumn,
     DownloadColumn,
@@ -97,3 +98,70 @@ def ingest_with_progress(config: AgentConfig) -> IngestResult:
     for name, error in result.failed.items():
         console.print(f"  [yellow]![/yellow] Could not read {name}: {error}")
     return result
+
+
+class AnswerPrinter:
+    """Shows an answer as it streams in.
+
+    In a real terminal: a "Thinking…" spinner until the first words arrive,
+    then the answer is shown as nicely formatted markdown (bold, lists,
+    tables) that updates live. When the output goes to a file or another
+    program, it prints plain text instead.
+    """
+
+    def __init__(self, prefix: str = ""):
+        self.prefix = prefix
+        self.text = ""
+        self.fancy = console.is_terminal
+        self._status = None
+        self._live = None
+
+    def __enter__(self):
+        if self.fancy:
+            self._status = console.status("[dim]Searching your files…[/dim]", spinner="dots")
+            self._status.start()
+        elif self.prefix:
+            console.print(self.prefix, end="")
+        return self
+
+    def on_token(self, piece: str) -> None:
+        self.text += piece
+        if not self.fancy:
+            # markup=False: the model's text could contain [brackets] that
+            # rich would otherwise read as colour codes.
+            console.print(piece, end="", markup=False, highlight=False)
+            return
+        if self._live is None:
+            from rich.live import Live
+
+            self._stop_status()
+            if self.prefix:
+                console.print(self.prefix)
+            self._live = Live(console=console, refresh_per_second=12, vertical_overflow="visible")
+            self._live.start()
+        from rich.markdown import Markdown
+
+        self._live.update(Markdown(self.text))
+
+    def on_tool(self, description: str, allowed: bool) -> None:
+        mark = "[green]✓[/green]" if allowed else "[red]✗ denied[/red]"
+        console.print(f"[dim]  tool: {escape(description)}[/dim] {mark}", highlight=False)
+
+    def _stop_status(self) -> None:
+        if self._status is not None:
+            self._status.stop()
+            self._status = None
+
+    def __exit__(self, *exc) -> None:
+        self._stop_status()
+        if self._live is not None:
+            self._live.stop()
+        elif not self.fancy:
+            console.print()
+
+
+def print_sources(sources: list[str]) -> None:
+    if sources:
+        console.print("[dim]Sources:[/dim]")
+        for number, source in enumerate(sources, start=1):
+            console.print(f"[dim]  [{number}] {escape(source)}[/dim]", highlight=False)
