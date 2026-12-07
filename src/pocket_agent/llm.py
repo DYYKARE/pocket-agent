@@ -34,26 +34,32 @@ def is_embedding_model(name: str) -> bool:
     return "embed" in name.lower()
 
 
+OLLAMA_DOWN = (
+    "Can't reach Ollama. Is it running?\n"
+    "  Fix: install it from https://ollama.com and start it "
+    "(open the Ollama app, or run `ollama serve`)."
+)
+
+
+def missing_models(*models: str) -> list[str] | None:
+    """Which of `models` are not pulled yet. None if Ollama can't be reached."""
+    try:
+        installed = {normalize(m) for m in list_models()}
+    except Exception:  # connection refused, timeout, ...
+        return None
+    return [m for m in models if normalize(m) not in installed]
+
+
 def check_ollama(*models: str) -> list[str]:
     """Check Ollama is running and the given models are pulled.
 
     Returns a list of problems, each with a suggested fix.
     An empty list means everything is fine.
     """
-    try:
-        installed = {normalize(m) for m in list_models()}
-    except Exception:  # connection refused, timeout, ...
-        message = (
-            "Can't reach Ollama. Is it running?\n"
-            "  Fix: install it from https://ollama.com and start it "
-            "(open the Ollama app, or run `ollama serve`)."
-        )
-        return [message]
-    problems = []
-    for model in models:
-        if normalize(model) not in installed:
-            problems.append(f"Model '{model}' is not pulled.\n  Fix: ollama pull {model}")
-    return problems
+    missing = missing_models(*models)
+    if missing is None:
+        return [OLLAMA_DOWN]
+    return [f"Model '{m}' is not pulled.\n  Fix: ollama pull {m}" for m in missing]
 
 
 # Some embedding models search much better when told whether a text is a

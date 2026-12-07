@@ -28,7 +28,7 @@ def ollama_down(monkeypatch):
 
 
 def wizard_input(name, folder, template="1", model="1", tools="n", confirm="y"):
-    return "\n".join([name, str(folder), template, model, tools, confirm]) + "\n"
+    return "\n".join([str(folder), name, template, model, tools, confirm]) + "\n"
 
 
 def test_new_wizard_creates_and_ingests(fake_ollama, docs):
@@ -43,10 +43,10 @@ def test_new_wizard_creates_and_ingests(fake_ollama, docs):
 
 def test_wizard_custom_template_and_retry_bad_answers(fake_ollama, docs, tmp_path):
     answers = [
-        "bad name",  # rejected
-        "custom-bot",
         str(tmp_path / "missing"),  # rejected
         str(docs),
+        "bad name",  # rejected
+        "custom-bot",
         "4",  # custom
         "Talk like a pirate.",
         "1",
@@ -72,10 +72,82 @@ def test_wizard_explains_when_ollama_is_down(ollama_down):
     assert "Can't reach Ollama" in result.output
 
 
-def test_wizard_explains_missing_embedding_model(monkeypatch):
+def test_wizard_explains_missing_embedding_model_if_download_declined(monkeypatch):
     monkeypatch.setattr(llm, "list_models", lambda: ["llama3.2:latest"])
-    result = runner.invoke(app, ["new"])
+    result = runner.invoke(app, ["new"], input="n\n")
+    assert result.exit_code == 1
     assert "ollama pull nomic-embed-text" in result.output
+
+
+def test_wizard_downloads_missing_models(fake_ollama, monkeypatch, docs):
+    monkeypatch.setattr(llm, "list_models", lambda: [])  # nothing installed at all
+    pulled = []
+
+    def fake_pull(model, on_progress=None):
+        pulled.append(model)
+        on_progress("pulling", 50, 100)
+
+    monkeypatch.setattr(llm, "pull", fake_pull)
+    # download embedder? yes / folder / name / model choice 1 / tools / confirm
+    answers = ["y", str(docs), "notes", "1", "1", "n", "y"]
+    result = runner.invoke(app, ["new"], input="\n".join(answers) + "\n")
+    assert result.exit_code == 0, result.output
+    assert pulled == ["nomic-embed-text", "llama3.2"]
+    assert cfg.load_config("notes").model == "llama3.2"
+
+
+def test_new_without_questions(fake_ollama, docs):
+    result = runner.invoke(app, ["new", str(docs), "--template", "manual", "--yes"])
+    assert result.exit_code == 0, result.output
+    config = cfg.load_config("docs")  # name suggested from the folder
+    assert config.template == "manual" and config.tools is False
+    assert "2 added" in result.output
+
+
+def test_new_with_own_instructions(fake_ollama, docs):
+    result = runner.invoke(
+        app, ["new", str(docs), "-n", "pirate", "--instructions", "Talk like a pirate.", "-y"]
+    )
+    assert result.exit_code == 0, result.output
+    assert cfg.load_config("pirate").template == "custom"
+
+
+@pytest.mark.parametrize(
+    "args, message",
+    [
+        (["/does/not/exist", "-y"], "Folder not found"),
+        (["{docs}", "-n", "bad name", "-y"], "letters, digits"),
+        (["{docs}", "-t", "nonsense", "-y"], "Unknown template"),
+    ],
+)
+def test_new_with_bad_options(fake_ollama, docs, args, message):
+    args = [a.replace("{docs}", str(docs)) for a in args]
+    result = runner.invoke(app, ["new", *args])
+    assert result.exit_code == 1 and message in result.output
+    assert cfg.list_agents() == []
+
+
+def test_suggested_names_are_unique(fake_ollama, docs):
+    from pocket_agent.wizard import suggest_name
+
+    assert suggest_name(docs.parent / "My Manuals (2024)") == "my-manuals-2024"
+    runner.invoke(app, ["new", str(docs), "-y"])
+    assert suggest_name(docs) == "docs-2"
+
+
+def test_doctor(fake_ollama, docs):
+    result = runner.invoke(app, ["doctor"])
+    assert result.exit_code == 0, result.output
+    assert "none yet" in result.output
+    runner.invoke(app, ["new", str(docs), "-y"])
+    assert "up to date" in runner.invoke(app, ["doctor"]).output
+    (docs / "more.md").write_text("more")
+    assert "1 changed" in runner.invoke(app, ["doctor"]).output
+
+
+def test_doctor_reports_ollama_down(ollama_down):
+    result = runner.invoke(app, ["doctor"])
+    assert result.exit_code == 1 and "not reachable" in result.output
 
 
 def test_list_ask_update_delete(fake_ollama, docs):
@@ -131,3 +203,16 @@ def test_log_command(fake_ollama, docs):
     write_log(home / "actions.log", "write_note", "x.md", False, "needs 'write' permission")
     result = runner.invoke(app, ["log", "notes"])
     assert "read_file" in result.output and "denied" in result.output
+
+
+def test_missing_model_can_be_downloaded_when_interactive(monkeypatch):
+    from pocket_agent import ui
+
+    installed = ["nomic-embed-text:latest"]
+    monkeypatch.setattr(llm, "list_models", lambda: list(installed))
+    monkeypatch.setattr(llm, "pull", lambda model, on_progress=None: installed.append(model))
+    monkeypatch.setattr(ui.Confirm, "ask", lambda *a, **k: True)
+    assert ui.ensure_ollama_ready("llama3.2", "nomic-embed-text", offer_pull=True)
+    assert "llama3.2" in installed
+    monkeypatch.setattr(ui.Confirm, "ask", lambda *a, **k: False)
+    assert not ui.ensure_ollama_ready("qwen2.5:7b", offer_pull=True)

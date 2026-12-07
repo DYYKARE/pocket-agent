@@ -2,8 +2,18 @@
 
 from __future__ import annotations
 
+import sys
+
 from rich.console import Console
-from rich.progress import BarColumn, MofNCompleteColumn, Progress, TextColumn
+from rich.progress import (
+    BarColumn,
+    DownloadColumn,
+    MofNCompleteColumn,
+    Progress,
+    TextColumn,
+    TimeRemainingColumn,
+)
+from rich.prompt import Confirm
 
 from . import llm
 from .config import AgentConfig
@@ -12,12 +22,59 @@ from .ingest import IngestResult, ingest
 console = Console()
 
 
-def ensure_ollama_ready(*models: str) -> bool:
-    """Print clear fixes if Ollama isn't running or a model is missing."""
-    problems = llm.check_ollama(*models)
-    for problem in problems:
-        console.print(f"[red]✗[/red] {problem}")
-    return not problems
+def is_interactive() -> bool:
+    """True when a person is typing (not a script or a pipe)."""
+    return sys.stdin.isatty()
+
+
+def ensure_ollama_ready(*models: str, offer_pull: bool | None = None) -> bool:
+    """Make sure Ollama runs and the models are there.
+
+    If a model is missing and someone is at the keyboard, offer to download
+    it right away. Otherwise print the exact command that fixes it.
+    """
+    missing = llm.missing_models(*models)
+    if missing is None:
+        console.print(f"[red]✗[/red] {llm.OLLAMA_DOWN}")
+        return False
+    if offer_pull is None:
+        offer_pull = is_interactive()
+    for model in missing:
+        if offer_pull and Confirm.ask(
+            f"Model [bold]{model}[/bold] isn't downloaded yet. Download it now?", default=True
+        ):
+            if pull_with_progress(model):
+                continue
+        console.print(f"[red]✗[/red] Model '{model}' is not pulled.\n  Fix: ollama pull {model}")
+        return False
+    return True
+
+
+def pull_with_progress(model: str) -> bool:
+    """Download a model with a progress bar. Returns True on success."""
+    try:
+        with Progress(
+            TextColumn(f"[bold blue]Downloading {model}"),
+            BarColumn(),
+            DownloadColumn(),
+            TimeRemainingColumn(),
+            TextColumn("[dim]{task.description}"),
+            console=console,
+        ) as progress:
+            task = progress.add_task("", total=None)
+
+            def on_progress(status: str, completed: int, total: int) -> None:
+                if total:
+                    progress.update(task, completed=completed, total=total, description="")
+                else:
+                    progress.update(task, description=status)
+
+            llm.pull(model, on_progress=on_progress)
+    except Exception as error:
+        console.print(f"[red]✗[/red] Download failed: {error}")
+        return False
+    console.print(f"[green]✓[/green] Downloaded {model}")
+    return True
 
 
 def ingest_with_progress(config: AgentConfig) -> IngestResult:

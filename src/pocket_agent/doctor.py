@@ -1,0 +1,102 @@
+"""`pocket-agent doctor`: check the setup and explain how to fix problems."""
+
+from __future__ import annotations
+
+import os
+import sys
+
+from rich.markup import escape
+from rich.table import Table
+
+from . import config as cfg
+from . import llm
+from .ingest import indexed_files, scan_changes
+from .ui import console
+
+OK, WARN, FAIL = "[green]✓[/green]", "[yellow]![/yellow]", "[red]✗[/red]"
+
+
+def run_doctor() -> bool:
+    """Print a report. Returns False if something is broken."""
+    table = Table("", "Check", "Details", show_lines=False)
+    healthy = True
+
+    def row(status: str, check: str, details: str = "") -> None:
+        nonlocal healthy
+        if status == FAIL:
+            healthy = False
+        table.add_row(status, check, escape(details))
+
+    version = sys.version.split()[0]
+    row(OK if sys.version_info >= (3, 10) else FAIL, "Python", version)
+
+    host = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
+    try:
+        installed = llm.list_models()
+    except Exception:
+        installed = None
+        row(FAIL, "Ollama", f"not reachable at {host}. Start the Ollama app or run `ollama serve`.")
+    if installed is not None:
+        row(OK, "Ollama", f"running at {host}")
+        chats = [m for m in installed if not llm.is_embedding_model(m)]
+        embeds = [m for m in installed if llm.is_embedding_model(m)]
+        if chats:
+            row(OK, "Chat models", ", ".join(chats))
+        else:
+            row(FAIL, "Chat models", "none installed. Fix: ollama pull llama3.2")
+        if embeds:
+            row(OK, "Embedding models", ", ".join(embeds))
+        else:
+            row(FAIL, "Embedding models", "none installed. Fix: ollama pull nomic-embed-text")
+
+    names = cfg.list_agents()
+    if not names:
+        row(WARN, "Agents", "none yet. Create one with: pocket-agent new")
+    for name in names:
+        check_agent(name, installed, row)
+
+    console.print(table)
+    if healthy:
+        console.print("[green]Everything looks good.[/green]")
+    else:
+        console.print("[red]Some things need fixing (see above).[/red]")
+    return healthy
+
+
+def check_agent(name: str, installed: list[str] | None, row) -> None:
+    label = f"Agent '{name}'"
+    try:
+        config = cfg.load_config(name)
+    except Exception as error:
+        row(FAIL, label, f"broken agent.yaml: {error}")
+        return
+
+    if not config.folder_path.is_dir():
+        row(FAIL, label, f"folder is missing: {config.folder}")
+        return
+
+    if installed is not None:
+        missing = [
+            m
+            for m in (config.model, config.embed_model)
+            if llm.normalize(m) not in {llm.normalize(i) for i in installed}
+        ]
+        if missing:
+            fixes = "; ".join(f"ollama pull {m}" for m in missing)
+            row(FAIL, label, f"model not installed. Fix: {fixes}")
+            return
+
+    files = len(indexed_files(config))
+    changes = scan_changes(config)
+    if changes.settings_changed:
+        row(WARN, label, f"index needs a rebuild. Run: pocket-agent update {name}")
+    elif changes:
+        row(
+            WARN,
+            label,
+            f"{files} files indexed, {changes.count} changed since. "
+            f"Run: pocket-agent update {name}",
+        )
+    else:
+        extra = ", tools on" if config.tools else ""
+        row(OK, label, f"{files} files, up to date, {config.model}, {config.permission}{extra}")

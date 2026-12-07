@@ -41,16 +41,45 @@ def make_agent(config: cfg.AgentConfig):
 
 
 @app.command()
-def new() -> None:
-    """Create a new agent with a short setup wizard."""
-    from .wizard import run_wizard
+def new(
+    folder: str = typer.Argument(None, help="Folder with your files (asked if missing)."),
+    name: str = typer.Option(None, "--name", "-n", help="Agent name (default: from folder)."),
+    template: str = typer.Option(None, "--template", "-t", help="qa, notes or manual."),
+    instructions: str = typer.Option(None, "--instructions", help="Your own instructions."),
+    model: str = typer.Option(None, "--model", "-m", help="Ollama chat model to use."),
+    tools: bool = typer.Option(None, "--tools/--no-tools", help="Let the agent use tools."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Use defaults, don't ask anything."),
+) -> None:
+    """Create a new agent: a short wizard, or fully from options (with --yes)."""
+    from .wizard import Answers, WizardError, run_wizard
 
+    given = Answers(
+        folder=folder,
+        name=name,
+        template=template,
+        instructions=instructions,
+        model=model,
+        tools=tools,
+        yes=yes,
+    )
     try:
-        created = run_wizard()
+        created = run_wizard(given)
+    except WizardError as error:
+        console.print(f"[red]✗[/red] {error}")
+        raise typer.Exit(1) from None
     except (KeyboardInterrupt, EOFError):
         console.print("\nCancelled.")
         raise typer.Exit(1) from None
     if created is None:
+        raise typer.Exit(1)
+
+
+@app.command()
+def doctor() -> None:
+    """Check that everything is set up correctly, and say how to fix what isn't."""
+    from .doctor import run_doctor
+
+    if not run_doctor():
         raise typer.Exit(1)
 
 
