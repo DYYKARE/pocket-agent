@@ -103,8 +103,18 @@ class KeywordIndex:
     B = 0.75  # how much long chunks are penalised (standard value)
 
     def __init__(self, ids: list[str], texts: list[str]):
+        self._setup(ids, [Counter(tokenize(t)) for t in texts])
+
+    @classmethod
+    def from_counts(cls, ids: list[str], term_counts: list[dict]) -> KeywordIndex:
+        """Rebuild an index from saved word counts (skips the slow tokenizing)."""
+        index = cls.__new__(cls)
+        index._setup(ids, [Counter(c) for c in term_counts])
+        return index
+
+    def _setup(self, ids: list[str], term_counts: list[Counter]) -> None:
         self.ids = ids
-        self.term_counts = [Counter(tokenize(t)) for t in texts]
+        self.term_counts = term_counts
         self.lengths = [sum(c.values()) for c in self.term_counts]
         self.average_length = (sum(self.lengths) / len(self.lengths)) if self.lengths else 0
         # In how many chunks does each word appear?

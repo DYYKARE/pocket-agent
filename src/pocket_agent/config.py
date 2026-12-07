@@ -6,6 +6,7 @@ Every agent lives in its own folder:
         agent.yaml     <- settings (this module reads/writes it)
         db/            <- the vector database (ChromaDB)
         index.json     <- which files were ingested, and when
+        keywords.json  <- saved keyword index, so startup is fast (safe to delete)
         actions.log    <- every tool action the agent tried
 
 You can move the whole data folder somewhere else by setting the

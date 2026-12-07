@@ -17,6 +17,7 @@ Models without tool support quietly fall back to plain RAG.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
@@ -38,6 +39,10 @@ MAX_TOOL_ROUNDS = 5
 
 # Tokens kept free in the context window for the instructions and the answer.
 RESERVED_TOKENS = 1536
+
+# Saved keyword index (see _load_keyword_index); bump the version if its format changes.
+KEYWORD_CACHE = "keywords.json"
+KEYWORD_CACHE_VERSION = 1
 
 # A keyword match counts as relevant if it contains at least this share of
 # the question's (rare-word weighted) meaningful words.
@@ -131,19 +136,76 @@ class Agent:
         self._all_chunks = {}
 
     def _load_keyword_index(self) -> KeywordIndex:
-        """Build the keyword index from all stored chunks (once per session)."""
-        if self._keyword_index is None:
+        """Build the keyword index from all stored chunks (once per session).
+
+        Building it means reading every chunk and splitting it into words,
+        which gets slow for big folders. So the result is also saved to
+        keywords.json and reused next time, as long as nothing was re-indexed.
+        """
+        if self._keyword_index is not None:
+            return self._keyword_index
+
+        stamp = self._index_stamp()
+        cached = self._read_keyword_cache(stamp)
+        if cached is not None:
+            ids, documents, metadatas, counts = cached
+        else:
             data = self.collection.get(include=["documents", "metadatas"])
-            self._all_chunks = {
-                chunk_id: chunk_from(text, meta)
-                for chunk_id, text, meta in zip(
-                    data["ids"], data["documents"], data["metadatas"], strict=True
-                )
-            }
+            ids, documents, metadatas = data["ids"], data["documents"], data["metadatas"]
+            counts = None
+
+        self._all_chunks = {
+            chunk_id: chunk_from(text, meta)
+            for chunk_id, text, meta in zip(ids, documents, metadatas, strict=True)
+        }
+        if counts is not None:
+            self._keyword_index = KeywordIndex.from_counts(list(self._all_chunks), counts)
+        else:
             # The file name and section are searchable too.
             texts = [f"{c.source} {c.section}\n{c.text}" for c in self._all_chunks.values()]
             self._keyword_index = KeywordIndex(list(self._all_chunks), texts)
+            if stamp is not None:
+                self._write_keyword_cache(stamp, ids, documents, metadatas)
         return self._keyword_index
+
+    # The cache is only trusted if index.json (rewritten by every update that
+    # changes something) and the number of stored chunks are the same as when
+    # it was saved.
+    def _index_stamp(self) -> list | None:
+        index_file = self.config.home / "index.json"
+        try:
+            info = index_file.stat()
+        except OSError:
+            return None  # never indexed with `update`: don't cache
+        return [KEYWORD_CACHE_VERSION, info.st_size, info.st_mtime_ns, self.collection.count()]
+
+    def _read_keyword_cache(self, stamp: list | None):
+        path = self.config.home / KEYWORD_CACHE
+        if stamp is None or not path.exists():
+            return None
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if data["stamp"] != stamp:
+                return None
+            return data["ids"], data["documents"], data["metadatas"], data["counts"]
+        except (ValueError, KeyError, TypeError):
+            return None  # damaged cache: just rebuild it
+
+    def _write_keyword_cache(self, stamp, ids, documents, metadatas) -> None:
+        data = {
+            "stamp": stamp,
+            "ids": ids,
+            "documents": documents,
+            "metadatas": metadatas,
+            "counts": [dict(c) for c in self._keyword_index.term_counts],
+        }
+        path = self.config.home / KEYWORD_CACHE
+        try:
+            temporary = path.with_suffix(".tmp")
+            temporary.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            temporary.replace(path)  # all at once, so a crash never leaves half a file
+        except OSError:
+            pass  # a cache is optional; never fail a question because of it
 
     def retrieve(self, question: str) -> list[Chunk]:
         """The most relevant chunks for the question, best first (may be empty)."""

@@ -214,3 +214,42 @@ def test_rerank_failure_keeps_original_order(config, docs, reply):
     plain = [c.source for c in Agent(config, embed_fn=fake_embed).retrieve("France capital")]
     config.rerank = True
     assert [c.source for c in agent.retrieve("France capital")] == plain
+
+
+def test_keyword_index_is_cached_on_disk_and_refreshed_after_update(config, docs):
+    (docs / "errors.md").write_text("# Error codes\n\nE-17: the water pump is blocked.")
+    ingest.ingest(config, embed_fn=useless_embed)
+    config.max_distance = -1  # only keyword search can find things
+
+    def new_agent():
+        return Agent(config, embed_fn=useless_embed, chat_fn=lambda m: iter(["ok"]))
+
+    assert new_agent().retrieve("E-17")[0].source == "errors.md"
+    cache = config.home / "keywords.json"
+    assert cache.exists()
+
+    # A second agent uses the saved file instead of reading every chunk again.
+    agent = new_agent()
+    agent.collection.get = lambda **kwargs: pytest.fail("should have used the cache")
+    assert agent.retrieve("E-17")[0].source == "errors.md"
+
+    # After an update the old cache no longer matches and is rebuilt.
+    (docs / "more.md").write_text("Error E-42: the filter is clogged.")
+    ingest.ingest(config, embed_fn=useless_embed)
+    assert new_agent().retrieve("E-42")[0].source == "more.md"
+
+
+def test_damaged_keyword_cache_is_ignored(config, docs):
+    (docs / "errors.md").write_text("E-17: the water pump is blocked.")
+    ingest.ingest(config, embed_fn=useless_embed)
+    config.max_distance = -1
+    (config.home / "keywords.json").write_text("{not json")
+    agent = Agent(config, embed_fn=useless_embed, chat_fn=lambda m: iter(["ok"]))
+    assert agent.retrieve("E-17")[0].source == "errors.md"
+
+
+def test_keyword_index_from_counts_matches_a_fresh_one():
+    texts = ["the pump is blocked", "replace the filter", "pump pressure is low"]
+    fresh = KeywordIndex(["a", "b", "c"], texts)
+    restored = KeywordIndex.from_counts(["a", "b", "c"], [dict(c) for c in fresh.term_counts])
+    assert restored.search("pump blocked", 3) == fresh.search("pump blocked", 3)
