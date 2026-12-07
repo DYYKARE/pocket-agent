@@ -5,7 +5,7 @@ import docx
 from pocket_agent import ingest
 from pocket_agent.ingest import chunk_text, iter_files, read_file
 
-from .conftest import fake_embed, make_pdf
+from .conftest import fake_embed, make_pdf, symlink_or_skip
 
 MB = 1024 * 1024
 
@@ -32,7 +32,7 @@ def test_iter_files_skips_hidden_binary_big_and_unsupported(docs):
 def test_iter_files_skips_symlinks_that_escape(docs, tmp_path):
     outside = tmp_path / "outside.md"
     outside.write_text("private stuff")
-    os.symlink(outside, docs / "link.md")
+    symlink_or_skip(outside, docs / "link.md")
     found = {p.name for p in iter_files(docs, MB)}
     assert "link.md" not in found
 

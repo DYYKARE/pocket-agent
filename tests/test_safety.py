@@ -1,6 +1,5 @@
 """The sandbox and permission checks. These are the most important tests."""
 
-import os
 from pathlib import Path
 
 import pytest
@@ -15,7 +14,7 @@ from pocket_agent.safety import (
     resolve_in_sandbox,
 )
 
-from .conftest import fake_embed
+from .conftest import fake_embed, symlink_or_skip
 
 # --- permission levels -------------------------------------------------------
 
@@ -76,7 +75,7 @@ def test_tilde_is_not_expanded(docs):
 def test_symlink_file_escaping_is_refused(docs, tmp_path):
     secret = tmp_path / "secret.txt"
     secret.write_text("password")
-    os.symlink(secret, docs / "innocent.txt")
+    symlink_or_skip(secret, docs / "innocent.txt")
     with pytest.raises(PermissionDenied):
         resolve_in_sandbox(docs, "innocent.txt")
 
@@ -85,13 +84,13 @@ def test_symlink_folder_escaping_is_refused(docs, tmp_path):
     outside = tmp_path / "outside_dir"
     outside.mkdir()
     (outside / "a.md").write_text("x")
-    os.symlink(outside, docs / "linked")
+    symlink_or_skip(outside, docs / "linked")
     with pytest.raises(PermissionDenied):
         resolve_in_sandbox(docs, "linked/a.md")
 
 
 def test_symlink_inside_folder_is_fine(docs):
-    os.symlink(docs / "france.md", docs / "alias.md")
+    symlink_or_skip(docs / "france.md", docs / "alias.md")
     assert resolve_in_sandbox(docs, "alias.md") == (docs / "france.md").resolve()
 
 

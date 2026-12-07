@@ -90,3 +90,14 @@ def default_model_server():
     llm.connect("ollama", "")
     yield
     llm.connect("ollama", "")
+
+
+def symlink_or_skip(target, link):
+    """Make a symlink, or skip the test where that's not allowed (e.g. Windows
+    without developer mode)."""
+    import os
+
+    try:
+        os.symlink(target, link)
+    except (OSError, NotImplementedError):
+        pytest.skip("this system doesn't allow creating symlinks")

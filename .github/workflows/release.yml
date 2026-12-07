@@ -1,0 +1,48 @@
+# Publishes to PyPI when you push a version tag, e.g.:  git tag v0.2.0 && git push --tags
+#
+# Before the first release (one time):
+#   1. Pick a free name on pypi.org ("pocket-agent" is already taken) and put it
+#      in pyproject.toml under [project] name.
+#   2. On pypi.org: Your account -> Publishing -> add a "pending publisher" with
+#      this repository, workflow "release.yml" and environment "pypi".
+#   3. On GitHub: Settings -> Environments -> New environment "pypi".
+# No passwords or tokens are stored anywhere ("trusted publishing").
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check the tag matches the version in pyproject.toml
+        run: |
+          version=$(python -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME != v$version"; exit 1; }
+      - name: Test
+        run: pip install -e ".[dev]" && pytest -q
+      - name: Build
+        run: pip install build twine && python -m build && twine check dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write # lets PyPI check this really is your repository's workflow
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
