@@ -253,3 +253,21 @@ def test_keyword_index_from_counts_matches_a_fresh_one():
     fresh = KeywordIndex(["a", "b", "c"], texts)
     restored = KeywordIndex.from_counts(["a", "b", "c"], [dict(c) for c in fresh.term_counts])
     assert restored.search("pump blocked", 3) == fresh.search("pump blocked", 3)
+
+
+@pytest.mark.parametrize(
+    "question, expected",
+    [
+        ("Wie oft muss ich den Filter wechseln?", ["oft", "filter", "wechseln"]),
+        ("Comment changer le filtre de la pompe ?", ["changer", "filtr", "pomp"]),
+        ("¿Cómo cambio el filtro de la bomba?", ["cambio", "filtro", "bomba"]),
+        ("Come si cambia il filtro della pompa?", ["cambia", "filtro", "pompa"]),
+    ],
+)
+def test_stopwords_in_more_languages(question, expected):
+    assert keywords(question) == expected
+
+
+def test_words_meaningful_in_english_are_not_stopwords():
+    assert keywords("Why did the war start?") == ["war", "start"]
+    assert "die" in keywords("Can the engine die in cold weather?")

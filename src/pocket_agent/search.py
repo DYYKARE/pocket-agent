@@ -32,7 +32,10 @@ def strip_accents(text: str) -> str:
     return "".join(ch for ch in text if unicodedata.category(ch) != "Mn")
 
 
-# Very common words that say nothing about the topic (English + Greek).
+# Very common words that say nothing about the topic. One line group per
+# language: English, Greek, German, French, Spanish, Italian. Words that mean
+# something in another language are left out (e.g. German "die", "war",
+# Spanish "son"), so they still count when someone searches for them.
 _STOPWORDS_TEXT = """
     a an and are as at be but by can could did do does for from had has have how i if in
     into is it its me my no not of on or our should so than that the their them then there
@@ -42,6 +45,17 @@ _STOPWORDS_TEXT = """
     happens say says said often usually many anything something
     και το τα η ο οι του της των τον την στο στη στην στα στον σε με για από που να
     θα είναι ειναι τι πως πώς ένα ενα μια μία δεν ή ως αν
+    der das den dem des ein eine einen einem einer und oder ist sind wie was wo wer warum
+    ich du er sie es wir ihr mit von zu auf für im ins nicht kein keine bei aus nach
+    über wird werden kann können soll muss hat haben bitte welche welcher wann
+    de le la les un une des du et ou est sont comment quoi quel quelle quels quelles
+    je tu il elle nous vous ils elles avec pour dans sur pas ne que qui au aux ce cette
+    ces mon ma mes peut faut être avoir où quand pourquoi
+    el los las una unos unas y o es está están cómo qué cuál cuáles dónde cuándo
+    yo él ella nosotros ellos con para por del al lo le se su sus mi mis puede hay
+    il lo gli una uno e è sono come cosa quale quali dove quando perché
+    io lui lei noi voi loro con per nel nella della dello dei degli delle al alla
+    si suo sua mio mia può c'è ci
     """
 
 
