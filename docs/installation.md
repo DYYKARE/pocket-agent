@@ -12,6 +12,58 @@
 
 No database server, API key or network service other than the model server is needed.
 
+## The desktop app
+
+No Python needed. The app does the rest of the setup itself: it checks the computer, recommends a model, shows how to install Ollama (and can start it), downloads the models and reads your folder.
+
+1. Download the file for your system from the [releases page](https://github.com/antwnakys/pocket-agent/releases). The `App` workflow (`.github/workflows/app.yml`) builds and attaches them for every version tag:
+
+   | System | File | Open it |
+   |---|---|---|
+   | Windows 10/11 | `pocket-agent-windows.zip` | Unzip, open the folder, double-click `pocket-agent.exe` |
+   | macOS (Apple Silicon, M1 and newer) | `pocket-agent-macos.dmg` | Open the dmg, drag `pocket-agent` to Applications, open it |
+   | Linux | `pocket-agent-linux.tar.gz` | `tar -xzf pocket-agent-linux.tar.gz && ./pocket-agent/pocket-agent` (opens in your browser) |
+
+2. The apps are not signed (signing costs money every year), so the first start shows a warning:
+   - **Windows:** "Windows protected your PC" → **More info** → **Run anyway**.
+   - **macOS:** "can't be opened" → **System Settings → Privacy & Security** → scroll down → **Open Anyway**.
+
+3. Follow the steps in the window.
+
+Where the app keeps messages when it has no terminal (Windows): `~/.pocket-agent/app.log`.
+
+### The app from Python
+
+If `pocket-agent` is installed with pip (below), the same app opens in your browser with:
+
+```bash
+pocket-agent app
+```
+
+To get its own window instead of a browser tab, install the `desktop` extra ([pywebview](https://pywebview.flowrl.com/); on Linux it also needs GTK or Qt) and start `pocket-agent-app`:
+
+```bash
+pip install "pocketagent[desktop] @ git+https://github.com/antwnakys/pocket-agent.git"
+```
+
+```bash
+pocket-agent-app
+```
+
+Without pywebview, `pocket-agent-app` opens the browser.
+
+### Build the app yourself
+
+```bash
+pip install ".[desktop]" pyinstaller
+```
+
+```bash
+python packaging/build.py
+```
+
+The app is in `dist/`. Check it with `dist/pocket-agent/pocket-agent --self-test` (macOS: `dist/pocket-agent.app/Contents/MacOS/pocket-agent --self-test`). PyInstaller only builds for the system it runs on.
+
 ## Install for use
 
 The package is not on PyPI yet. When it is, its name will be `pocketagent` (`pip install pocketagent`); the command it installs is still `pocket-agent`.
@@ -92,6 +144,12 @@ export OLLAMA_HOST="http://192.168.1.20:11434"
 ```bash
 pocket-agent version
 ```
+
+```bash
+pocket-agent-app --self-test
+```
+
+`--self-test` starts the app's server, loads its page, stores and finds one item in a throwaway search database, and exits with code 0 if all of that worked.
 
 ```bash
 pocket-agent doctor

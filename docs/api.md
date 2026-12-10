@@ -1,6 +1,6 @@
 # CLI reference
 
-The public interface is the `pocket-agent` command (entry point `pocket_agent.cli:app`). The only HTTP interface is the local web UI started by [`web`](#web), described at the end of this page.
+The public interface is the `pocket-agent` command (entry point `pocket_agent.cli:app`) and the desktop starter [`pocket-agent-app`](#pocket-agent-app) (`pocket_agent.desktop:main`). The HTTP interfaces are local only: the app started by [`app`](#app) and the single-agent page started by [`web`](#web), both described at the end of this page.
 
 All commands that take `NAME` exit with code `1` if no agent with that name exists (`No agent called '<name>'.`) or if its `agent.yaml` is invalid.
 
@@ -8,6 +8,7 @@ All commands that take `NAME` exit with code `1` if no agent with that name exis
 
 | Command | Purpose |
 |---|---|
+| [`app`](#app) | Guided setup and chat with all agents, in the browser |
 | [`new`](#new) | Create an agent |
 | [`chat`](#chat) | Interactive chat |
 | [`ask`](#ask) | One-shot answer |
@@ -20,6 +21,39 @@ All commands that take `NAME` exit with code `1` if no agent with that name exis
 | [`log`](#log) | Show tool actions |
 | [`delete`](#delete) | Delete an agent |
 | [`version`](#version) | Print the version |
+
+---
+
+### `app`
+
+```text
+pocket-agent app [--port PORT] [--open/--no-open]
+```
+
+Serves the app at `http://127.0.0.1:PORT/` and opens it in the browser: the setup steps (computer check, model server, models, folder, indexing) and chat with every agent. Ctrl+C stops it. See [usage.md](usage.md#0-the-app-guided-setup-and-chat).
+
+| Option | Default | Description |
+|---|---|---|
+| `--port`, `-p` | `8766` | Port on `127.0.0.1` |
+| `--open` / `--no-open` | `--open` | Open the default browser |
+
+**Exit codes:** `0` after Ctrl+C. `1` if the port is in use.
+
+---
+
+### `pocket-agent-app`
+
+```text
+pocket-agent-app [--self-test | --version | --pick-folder]
+```
+
+A separate command, and the program inside the double-click apps. It starts the app server on port `8766` (any free port if that is taken by another program) and shows it in a window if `pywebview` is installed (`desktop` extra), otherwise in the browser. Closing the window stops the server. If the app is already running on `8766`, it shows that one instead of starting a second.
+
+| Flag | Description |
+|---|---|
+| `--self-test` | Start the server, load the page, call `/api/system`, store and find an item in a throwaway ChromaDB database; exit `0` if all worked, `1` otherwise |
+| `--version` | Print the version |
+| `--pick-folder` | Show the system's folder window and print the chosen folder (exit `2` if there is no window system). The app runs itself with this flag |
 
 ---
 
@@ -293,6 +327,27 @@ print(answer.sources, answer.found)
 `Answer` has `text`, `sources` (where `sources[0]` is citation `[1]`), `found` and `chunks` (the passages the model saw).
 
 `Agent(config)` and `ingest(config)` connect to the server named in the config (`provider`, `base_url`). To use another server for all calls, call `pocket_agent.llm.connect("openai", "http://localhost:1234/v1")`.
+
+## App endpoints
+
+`app.py` serves these on `127.0.0.1` only, with the same protections as the web UI below: `Host` check, `X-Token` header on every POST (the token is in the page and changes at every start), request bodies up to 64 KB, the same security headers. Errors are `{"error": "..."}` with status `400` (bad input), `403`, `404` (unknown agent or path) or `500`.
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| `GET` | `/`, `/app.js`, `/app.css` | — | The app's page, script and style |
+| `POST` | `/api/state` | `{}` | `{"version", "agents": [{name, folder, model, provider, permission, files}]}`; an agent whose settings can't be read is `{name, broken}` |
+| `POST` | `/api/system` | `{}` | `{"specs", "recommendation": {model, reason, options, warnings}, "embed_model", "ollama", "install", "templates"}` |
+| `POST` | `/api/server` | `{"provider", "base_url"}` | Running: `{"provider", "running": true, "installed", "label", "remote", "chat_models", "embed_models"}`. Not running: `{"provider", "running": false, "message", "installed"}` |
+| `POST` | `/api/start-ollama` | `{}` | `{"started"}` (`false` if Ollama isn't installed) |
+| `POST` | `/api/pull` | `{"model"}` | NDJSON: `{"type": "progress", "status", "done", "total"}`…, then `done` or `error` |
+| `POST` | `/api/pick-folder` | `{}` | `{"folder", "problem"}` |
+| `POST` | `/api/check-folder` | `{"folder"}` | `{"ok": true, "folder", "files", "suggested_name"}` or `{"ok": false, "problem"}` |
+| `POST` | `/api/agents/create` | `{"name", "folder", "model", "template"` or `"instructions", "provider", "base_url", "embed_model"}` | NDJSON: `progress` lines while indexing, then `{"type": "done", "summary", "failed", "empty"}` or `error` |
+| `POST` | `/api/agents/NAME/ask` | `{"question"}` | NDJSON like `/api/ask` below; `done` also has `passages: [{label, text}]` |
+| `POST` | `/api/agents/NAME/reset` | `{}` | `{"ok": true}` |
+| `POST` | `/api/agents/NAME/settings` | `{}` to read, or `{"changes": {...}}` | The agent's settings. Changeable: `model`, `template`, `system_prompt`, `tools`, `permission`, `rerank`, `keyword_search`, `top_k` (1–30), `max_distance` (0–2), `temperature` (0–2), `context_window` (≥ 1024) |
+| `POST` | `/api/agents/NAME/update` | `{}` | NDJSON indexing progress, then `done` |
+| `POST` | `/api/agents/NAME/delete` | `{"confirm": "NAME"}` | `{"ok": true}`; refused unless `confirm` equals the name |
 
 ## Web UI endpoints
 

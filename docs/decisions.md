@@ -143,6 +143,25 @@
 
 **Trade-off:** one conversation per server, with requests handled one at a time under a lock. It's meant for one person on one computer.
 
+## The app: a local web page, packaged as a desktop app
+
+**Decision:** the guided setup and multi-agent chat (`app.py`) are a local web server plus a plain HTML/JavaScript page, reusing `web.py`'s protections. `desktop.py` shows that page in a pywebview window when available (optional `desktop` extra), otherwise in the browser. The double-click apps are PyInstaller builds of the same code, made by GitHub Actions on each system.
+
+**Why:**
+- One front end serves three uses: `pocket-agent app`, the window, and the packaged apps. No second UI toolkit to keep in step.
+- The standard library is enough on the server side, so the default install doesn't grow. pywebview uses the system's own web view (Edge WebView2 on Windows, WebKit on macOS) instead of shipping a browser like Electron would.
+- The setup can't run Ollama's installer for the user (it needs admin rights and differs per system), so it shows the exact steps, can start an installed Ollama, and checks again until it answers.
+- Models are recommended from a short fixed list by memory and disk, with a 10% slack because computers sold as "16 GB" report about 15.7 GB.
+- The folder window is tkinter in its own process. A browser never reveals a folder's real path, and on macOS a window must be opened from a program's main thread, which the web server's request threads are not.
+- Each request runs inside `llm.using(...)` (per thread) instead of changing the global server, because one app serves agents on different servers at the same time.
+
+**Trade-offs:**
+- The apps are ~200 MB (ChromaDB and its dependencies) and unsigned; Windows and macOS warn on first start. Signing needs paid certificates.
+- PyInstaller only builds for the system it runs on, hence a three-system workflow. The macOS build is for Apple Silicon.
+- The app never runs tools that change files, because it can't ask first like the terminal does.
+
+**Rejected:** Electron or Tauri (a second language and toolchain), a Tk or Qt interface (looks dated, or a large dependency, and duplicates the web page), and running the installer for the user (needs admin rights, risky to automate).
+
 ## CLI ergonomics
 
 - **Typer + rich:** typed options and help for free; `rich` gives prompts, progress bars and live markdown. `AnswerPrinter` switches to plain text when stdout isn't a terminal, so `ask` output stays clean in scripts.

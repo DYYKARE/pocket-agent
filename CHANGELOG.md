@@ -4,6 +4,12 @@
 
 First release, published on PyPI as `pocketagent` (the command is `pocket-agent`).
 
+### The app
+- `pocket-agent app`: guided setup in the browser. It checks the computer (memory, disk, graphics), recommends a model that fits, shows how to install Ollama for your system and can start it, downloads the models with progress, lets you pick the folder in the system's folder window, and indexes it.
+- The same app is where you chat with all your agents: sources you can open, New topic, Update, and Settings (model, purpose, instructions, tools, search options, delete).
+- `pocket-agent-app`: the app in its own window with the `desktop` extra (pywebview), otherwise in the browser. `--self-test` checks an installation.
+- Double-click apps for Windows, macOS (Apple Silicon) and Linux, built with PyInstaller by `.github/workflows/app.yml` and attached to each release. Not signed yet.
+
 ### Agents
 - `pocket-agent new`: a wizard, or fully from options with `--yes`. It downloads missing Ollama models.
 - Templates: `qa`, `notes`, `manual`, `clinic`, or your own instructions.

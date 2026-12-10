@@ -51,6 +51,9 @@ The tests need **no model server and no network**:
 | `test_openai_compat.py` | Model list, embeddings (out-of-order results), streaming and one-shot chat, tool calls, models without tools, server down, tool message ids, local vs remote addresses, provider validation and fingerprint, the agent tool loop, and `new --provider openai` followed by `ask` through the CLI |
 | `test_share.py` | Export contents (index in, log and documents out); round trip to a new name and folder without re-embedding; name clashes and missing folders; unsafe zip paths, zip slip, links, non-zip files; the CLI commands |
 | `test_web.py` | Page, token and security headers; 127.0.0.1 only; streamed tokens and sources; missing or wrong token refused; forged `Host` refused, `localhost` accepted; bad questions; reset; `modify` always denied; errors in the stream |
+| `test_app.py` | The app's page, token and headers; refusals without the token or with a forged `Host`; the page never uses `innerHTML`; system report; server down; model download progress, bad names and failures; folder window and folder check; creating agents (listing, bad input, no overwrite, custom instructions); answers with passages; unknown agents and actions; `modify` refused; settings changes and validation; update, reset and delete (needs the name); `apply_settings` types; the folder-window helper |
+| `test_hardware.py` | Model recommendation by memory (including "16 GB" machines reporting 15.7), the big model only with a graphics card or Apple Silicon, graphics memory, tiny computers, low disk, unknown memory; reading this computer's specs; `nvidia-smi` output; install help per system; starting Ollama |
+| `test_desktop.py` | `--version`, `--self-test`, `--pick-folder`; detecting an app already running; no pywebview, or a window that can't start, falls back to the browser; another port when 8766 is taken; the window path and the second-start path |
 | `test_agent.py` | Streaming, sources, the "not found" short-circuit, prompt contents, history, labels, tag escaping |
 | `test_cli.py` | Wizard flows (interactive, custom, cancel, model downloads, bad answers), `new --yes` and invalid options, name suggestions, `list`/`ask`/`update`/`delete`/`log`/`chat`, missing models, `doctor` |
 | `test_chat.py` | Slash commands, `/sources` output, `/reset`, `/update`, change notices and `ask --update`, startup re-index offer, `watch_folder`, plain and terminal rendering of `AnswerPrinter` |
@@ -59,5 +62,6 @@ The tests need **no model server and no network**:
 ## Not covered
 
 - **No real models.** Answer quality and the default thresholds (`max_distance`, the relative margin, keyword coverage) aren't tested against real embedding or chat models. Use `pocket-agent eval` with your own question file to measure them.
-- **The web page's JavaScript** is checked by hand in a browser, not by the test suite.
+- **The pages' JavaScript** (web UI and app) is checked in a real browser (Chromium through Playwright) during development, against a stand-in Ollama server, not by the test suite.
+- **The packaged apps** are only checked by `--self-test` in `.github/workflows/app.yml`: it starts the server, loads the page and uses ChromaDB, but doesn't open a window.
 - **Real OCR** (Tesseract) isn't run in CI; the tests replace `ocr_pdf_page` and `ocr_available`.

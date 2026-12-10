@@ -158,6 +158,17 @@ Reuse its logic where possible instead of starting from scratch.
 - [x] Support other local runtimes (LM Studio, llama.cpp server) via OpenAI-compatible API
 - [x] Export/import agents as a single file to share setups
 
+## Phase 7: Setup and chat app
+
+- [x] Read the computer's specs (memory, disk, graphics) and recommend a model (`hardware.py`)
+- [x] `pocket-agent app`: step-by-step setup (computer, Ollama, models, folder, indexing) in the browser
+- [x] The same app chats with every agent, with settings and delete
+- [x] `pocket-agent-app`: the app in its own window (optional `desktop` extra, pywebview)
+- [x] Double-click apps for Windows, macOS and Linux (PyInstaller, `.github/workflows/app.yml`)
+- [ ] Try the apps on real Windows and macOS computers (the workflow only runs `--self-test`)
+- [ ] Sign the apps (Apple Developer account, Windows code-signing certificate) so there is no warning
+- [ ] An Intel Mac build, if needed
+
 ---
 
 ## Notes for Claude Code

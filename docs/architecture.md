@@ -1,6 +1,6 @@
 # Architecture
 
-`pocket-agent` is a single-process CLI application. It talks to a local model server over HTTP: Ollama by default, or any OpenAI-compatible server such as LM Studio or llama.cpp. Each agent's state is stored in files under `POCKET_AGENT_HOME` (default `~/.pocket-agent`). The optional `web` command adds a small HTTP server of its own, bound to `127.0.0.1`.
+`pocket-agent` is a single-process CLI application. It talks to a local model server over HTTP: Ollama by default, or any OpenAI-compatible server such as LM Studio or llama.cpp. Each agent's state is stored in files under `POCKET_AGENT_HOME` (default `~/.pocket-agent`). The `app` and `web` commands add a small HTTP server of their own, bound to `127.0.0.1`. The double-click apps are the same Python code packaged with PyInstaller, running `desktop.py`.
 
 ## Components
 
@@ -10,6 +10,11 @@
 | Wizard | `wizard.py` | Builds an `AgentConfig` from prompts or command-line options; downloads missing models |
 | Chat loop | `chat.py` | Interactive prompt, slash commands, change detection at startup |
 | Web UI | `web.py` | `ThreadingHTTPServer` on `127.0.0.1`: Host check, per-start token, CSP, NDJSON answer stream; page, script and style are embedded strings |
+| App server | `app.py` | The app: setup API (hardware report, server status, model downloads, folder check, agent creation) and chat with any agent. One `AppState` keeps the loaded agents, each with a lock; built on `web.py`'s `SecureHandler` |
+| App page | `static/app.html`, `app.js`, `app.css` | Plain JavaScript, no build step and no libraries. Setup steps, sidebar, chat, settings. Builds the page with `textContent` only, never `innerHTML` |
+| Hardware check | `hardware.py` | Reads memory, free disk, CPU and NVIDIA GPU with the standard library; `recommend()` picks a model from a fixed list; per-system Ollama install steps; `start_ollama()` |
+| Folder window | `folder_picker.py` | tkinter's folder dialog, run as a separate process (macOS only allows windows on a program's main thread) |
+| Desktop starter | `desktop.py` | Starts the app server in a thread, shows it in a pywebview window or the browser, `--self-test` / `--pick-folder` modes; the packaged apps' entry point |
 | Evaluation | `evaluate.py` | Loads question files, runs retrieval (and optionally answers) per question, computes hit rate, MRR, not-found and answer accuracy |
 | Sharing | `share.py` | `export` to zip and validated `import` (entry whitelist, no `..`/absolute paths/links, size cap, staging folder) |
 | Configuration | `config.py` | `AgentConfig` dataclass, YAML load/save, name validation, templates, `ANSWER_RULES`, `SAFETY_RULES` |
@@ -17,7 +22,7 @@
 | Readers | `readers.py` | Text extraction per file type. PDF via `pypdf` with optional OCR (`pytesseract` + `pypdfium2`), DOCX via `python-docx`, XLSX/PPTX/ODT/EPUB with `zipfile` + `xml.etree`, HTML, CSV/TSV and plain text |
 | Keyword search | `search.py` | Tokenizer (accent stripping, light stemming, code-aware), BM25 index, reciprocal rank fusion |
 | Agent | `agent.py` | Hybrid retrieval, relevance filtering, optional LLM reranking, keyword-index cache, context budgeting, prompt building, streaming answers, tool loop |
-| LLM gateway | `llm.py` | Every model call: list, pull, embed (with task prefixes), chat, chat with tools. Sends each call to Ollama or to `openai_compat.py`, depending on `connect()` |
+| LLM gateway | `llm.py` | Every model call: list, pull, embed (with task prefixes), chat, chat with tools. Sends each call to Ollama or to `openai_compat.py`, depending on `connect()`, or, per thread, `using()` (the app serves agents on different servers at the same time) |
 | OpenAI-compatible client | `openai_compat.py` | `urllib` client for `/v1/models`, `/v1/embeddings`, `/v1/chat/completions` (SSE streaming, tool calls); converts Ollama-style tool messages to OpenAI ones |
 | Safety | `safety.py` | Permission levels, path sandbox, `Guard`, JSONL action log |
 | Tools | `tools/` | `Tool` interface, `search_files`, `read_file`, `write_note`, `append_to_file`, `run_tool` dispatcher |
@@ -89,6 +94,26 @@ When `tools: true` and the model supports tool calling, `Agent._ask_with_tools` 
 
 If the server rejects the request with an error mentioning tools, `llm.ToolsNotSupported` is raised. The agent sets `tools_supported = False` and falls back to plain retrieval for the rest of the session.
 
+## App flow
+
+```mermaid
+flowchart LR
+    W[Window or browser] -- "GET / (token in page)" --> S[app.py on 127.0.0.1:8766]
+    W -- "POST /api/... + X-Token" --> S
+    S --> H[hardware.py<br/>specs, recommendation]
+    S --> L[llm.py<br/>status, pull]
+    S --> F[folder_picker.py<br/>separate process]
+    S --> I[ingest.py<br/>create, update]
+    S --> A[agent.py<br/>answers, one lock per agent]
+```
+
+1. `desktop.py` (or `pocket-agent app`) creates the server; a new random token is put into the page each start.
+2. The page asks `/api/state`. With no agents it starts the setup steps, which call `/api/system`, `/api/server`, `/api/pull`, `/api/check-folder` and finally `/api/agents/create`, which saves `agent.yaml` and streams indexing progress.
+3. Chat calls `/api/agents/NAME/ask`. The agent is loaded once and kept in `AppState.running`; its lock lets one question run at a time per agent while other agents answer in parallel. Each request runs inside `llm.using(provider, base_url)`, so agents on different servers don't interfere.
+4. Changing settings saves `agent.yaml` and drops the loaded agent, so the next question uses the new settings.
+
+The server is the security boundary: it only listens on `127.0.0.1`, rejects other `Host` headers (DNS rebinding), requires the token on every POST (other web pages can't read it), checks every input (model names by pattern, numbers by range, deletion needs the agent's name), and never runs tools that change files.
+
 ## Safety layer
 
 ```mermaid
@@ -106,7 +131,7 @@ flowchart LR
 
 Every decision is appended to `actions.log` as one JSON object per line. Unknown tool names (for example a `delete_file` invented by the model) are denied and logged by `run_tool`.
 
-The confirmation function is set per front end. In `chat` and `ask` it is `AnswerPrinter.confirm`, which pauses the spinner, asks, and answers no when stdin isn't a terminal. In `web` it is `deny_modify`, which always answers no. `append_to_file` checks that the file exists and is plain text before asking, so the user is only asked about a change that can happen.
+The confirmation function is set per front end. In `chat` and `ask` it is `AnswerPrinter.confirm`, which pauses the spinner, asks, and answers no when stdin isn't a terminal. In `web` and `app` it is `deny_modify`, which always answers no. `append_to_file` checks that the file exists and is plain text before asking, so the user is only asked about a change that can happen.
 
 ## Persistence
 

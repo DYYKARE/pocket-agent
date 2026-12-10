@@ -2,6 +2,28 @@
 
 This guide assumes `pocket-agent` is installed and Ollama is running (or another model server, see [section 7](#7-use-lm-studio-or-llamacpp-instead-of-ollama)). See [installation.md](installation.md). For every option, see [api.md](api.md).
 
+## 0. The app (guided setup and chat)
+
+```bash
+pocket-agent app
+```
+
+Or open the double-click app ([installation.md](installation.md#the-desktop-app)). It opens on `http://127.0.0.1:8766/`, reachable only from this computer. The first time, it walks through five steps:
+
+1. **Your computer:** system, processor, memory, graphics card and free disk, and the model it recommends. The choice follows memory: `llama3.2:1b` under 8 GB, `llama3.2` from 8 GB, `qwen2.5:7b` from 16 GB, and `qwen2.5:14b` from 32 GB with a graphics card or Apple Silicon. Models that don't fit the free disk are not recommended.
+2. **Model server:** whether Ollama is running. If not, the install steps for your system (Windows `winget`, macOS `brew`, Linux install script) and a **Start Ollama** button when it is installed but stopped. *I use LM Studio or llama.cpp instead* connects to an OpenAI-compatible server instead.
+3. **Models:** pick a chat model (recommended, already downloaded and possibly-too-big ones are marked). The chat model and `nomic-embed-text` are downloaded with a progress bar if missing.
+4. **Your documents:** **Choose folder…** opens the system's folder window, or type the path and press **Check**. Then a name and a purpose (the templates below, or your own instructions).
+5. **Reading files:** indexes the folder with a progress bar, then **Start chatting**.
+
+After that the app opens on the chat. The sidebar lists every agent; **+ New agent** runs steps 4–5 again, **This computer** shows the hardware check and Ollama status. In a chat:
+
+- Answers stream in with numbered sources; click a source to see the passage the model read.
+- **New topic** forgets the conversation, **Update** reads new and changed files.
+- **Settings** changes the model, purpose, instructions, tools, permission, search options and temperature, and deletes the agent (type its name to confirm; your files are not touched).
+
+Tools that change files (`append_to_file`) are always refused in the app, as in `web`, because it can't ask you first. Use `chat` for those.
+
 ## 1. Create an agent
 
 Interactive:
