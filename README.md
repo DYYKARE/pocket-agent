@@ -1,6 +1,37 @@
-# pocket-agent
+<p align="center">
+  <img src="site/favicon.svg" width="72" alt="">
+</p>
 
-**Website and downloads:** [pocketagent.me](https://pocketagent.me)
+<h1 align="center">pocket-agent</h1>
+
+<p align="center">
+  <strong>Chat with your files, offline.</strong><br>
+  Point it at a folder, ask questions, get answers that cite the exact file and page.<br>
+  Runs on your own computer with Ollama. Nothing leaves your machine.
+</p>
+
+<p align="center">
+  <a href="https://pocketagent.me/download.html"><strong>Download the app</strong></a> ·
+  <a href="https://pocketagent.me">Website</a> ·
+  <a href="docs/usage.md">How to use it</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/antwnakys/pocket-agent/actions/workflows/ci.yml"><img src="https://github.com/antwnakys/pocket-agent/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT licence"></a>
+  <img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/runs-100%25%20offline-2c5a4b" alt="Runs 100% offline">
+</p>
+
+![The app answering a question with numbered sources](docs/app-chat.png)
+
+- **Private:** your documents, the model and the search index all stay on your computer. It works with the Wi-Fi off.
+- **Shows its sources:** every answer points to the file, page and section it came from, so you can check it.
+- **Safe by default:** agents only read, only inside their own folder, and every action is logged. Out of the box they cannot change or delete your files.
+- **Easy to set up:** the app checks your computer, picks a model that fits, helps you install Ollama and downloads everything.
+- **Reads your files:** PDF (including scanned, with OCR), Word, Excel, PowerPoint, OpenDocument, EPUB, Markdown, HTML, CSV and plain text.
+
+If you find it useful, a ⭐ helps other people find it.
 
 ## 📚 Documentation
 | | |
@@ -37,7 +68,6 @@ Or download the double-click app for Windows, macOS or Linux from the [releases 
 
 ![Setup step 1: the app shows this computer's processor, memory, graphics and free disk, and recommends a model](docs/app-setup.png)
 
-![The app answering a question with numbered sources](docs/app-chat.png)
 
 ### The command line
 
