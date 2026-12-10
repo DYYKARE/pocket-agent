@@ -87,14 +87,45 @@ def open_window(url: str) -> bool:
     return True
 
 
+def database_works() -> bool:
+    """Store and find one item in a throwaway search database (ChromaDB)."""
+    import tempfile
+
+    import chromadb
+    from chromadb.config import Settings
+
+    with tempfile.TemporaryDirectory() as folder:
+        client = chromadb.PersistentClient(
+            path=folder, settings=Settings(anonymized_telemetry=False)
+        )
+        try:
+            items = client.get_or_create_collection("self-test")
+            items.add(
+                ids=["a", "b"], documents=["apple", "boat"], embeddings=[[1.0, 0.0], [0.0, 1.0]]
+            )
+            found = items.query(query_embeddings=[[0.9, 0.1]], n_results=1)
+            ok = found["ids"][0] == ["a"]
+        finally:
+            # Let go of the files so the folder can be removed (Windows).
+            from .config import release_database
+
+            del client
+            release_database()
+    if not ok:
+        print("self-test failed: the search database gave a wrong answer")
+    return ok
+
+
 def self_test() -> int:
     """Check that the (packaged) app can start and serve its page."""
     import json
 
     # Importing these checks that the packaged app contains them.
-    import chromadb  # noqa: F401
     import docx  # noqa: F401
     import pypdf  # noqa: F401
+
+    if not database_works():
+        return 1
 
     from .app import app_url, create_app_server
 
