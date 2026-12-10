@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Download pocket-agent</title>
+  <meta name="description" content="Download pocket-agent for Windows, macOS or Linux. Free and open source.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="download.js" defer></script>
+</head>
+<body>
+
+<header class="wrap top">
+  <a class="wordmark" href="./"><img src="favicon.svg" alt="" width="22" height="22">pocket-agent</a>
+  <nav>
+    <a href="./">About</a>
+    <a href="https://github.com/antwnakys/pocket-agent">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <div class="wrap dl-hero">
+    <p class="eyebrow">Download</p>
+    <h1 id="title">Get pocket-agent.</h1>
+    <p class="lede" id="subtitle">Free, no account. The app walks you through the rest of the setup.</p>
+
+    <div class="dl-main">
+      <a class="button" id="primary" href="https://github.com/antwnakys/pocket-agent/releases/latest">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 3v10m0 0 4-4m-4 4-4-4M4 16h12" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="primary-label">Download</span>
+      </a>
+      <p class="dl-meta" id="primary-meta">Choose your system below.</p>
+      <p class="notice" id="no-release" hidden>
+        The first version hasn't been published yet, so there's nothing to
+        download today. Watch the
+        <a href="https://github.com/antwnakys/pocket-agent">project on GitHub</a>
+        to hear when it is, or install it with Python (at the bottom of this page).
+      </p>
+      <p class="notice" id="mobile" hidden>
+        pocket-agent runs on a computer, not a phone or tablet. Open this page
+        on a Windows PC, a Mac or a Linux computer.
+      </p>
+    </div>
+  </div>
+
+  <section>
+    <div class="wrap">
+      <h2>All versions</h2>
+      <ul class="others">
+        <li>
+          <div class="what"><strong>Windows</strong><span>Windows 10 or 11 · zip file</span></div>
+          <a data-asset="windows" href="https://github.com/antwnakys/pocket-agent/releases/latest">Download for Windows</a>
+        </li>
+        <li>
+          <div class="what"><strong>macOS</strong><span>Apple Silicon (M1 and newer) · disk image</span></div>
+          <a data-asset="macos" href="https://github.com/antwnakys/pocket-agent/releases/latest">Download for Mac</a>
+        </li>
+        <li>
+          <div class="what"><strong>Linux</strong><span>64-bit · tar.gz, opens in your browser</span></div>
+          <a data-asset="linux" href="https://github.com/antwnakys/pocket-agent/releases/latest">Download for Linux</a>
+        </li>
+      </ul>
+      <p class="small" id="version-line"></p>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap two">
+      <div>
+        <h2>Opening it the first time</h2>
+        <p>
+          The app isn't signed with a paid developer certificate yet, so your
+          computer asks you to confirm once. After that it opens normally.
+        </p>
+      </div>
+      <div>
+        <div class="os-tabs" role="tablist" aria-label="Instructions for">
+          <button role="tab" data-os="windows" aria-selected="false">Windows</button>
+          <button role="tab" data-os="macos" aria-selected="false">macOS</button>
+          <button role="tab" data-os="linux" aria-selected="false">Linux</button>
+        </div>
+
+        <ol class="first-run" data-steps="windows" hidden>
+          <li>Open the downloaded zip and choose <strong>Extract all</strong>.</li>
+          <li>Open the <code>pocket-agent</code> folder and double-click <code>pocket-agent.exe</code>.</li>
+          <li>If you see “Windows protected your PC”, click <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
+          <li>Follow the steps in the window.</li>
+        </ol>
+
+        <ol class="first-run" data-steps="macos" hidden>
+          <li>Open the downloaded <code>.dmg</code> and drag <strong>pocket-agent</strong> into Applications.</li>
+          <li>Open it from Applications. macOS says it can't check the app: click <strong>Done</strong>.</li>
+          <li>Open <strong>System Settings → Privacy &amp; Security</strong>, scroll down and click <strong>Open Anyway</strong>.</li>
+          <li>Follow the steps in the window.</li>
+        </ol>
+
+        <ol class="first-run" data-steps="linux" hidden>
+          <li>Unpack it: <code>tar -xzf pocket-agent-linux.tar.gz</code></li>
+          <li>Start it: <code>./pocket-agent/pocket-agent</code></li>
+          <li>It opens in your browser. Follow the steps there.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap two">
+      <div>
+        <h2>What happens next</h2>
+        <p>The app checks your computer and recommends a model. If you don't have
+           Ollama (the free program that runs the model), it shows you how to
+           install it and starts it for you. Then it downloads the model, 2 to 5 GB
+           depending on your computer, and reads your folder.</p>
+      </div>
+      <div>
+        <h2>With Python instead</h2>
+        <p>For developers, or Intel Macs. Needs Python 3.10 or newer.</p>
+        <pre class="cmd">pip install git+https://github.com/antwnakys/pocket-agent.git
+pocket-agent app</pre>
+        <p class="small">Or skip the app and use the terminal: <code>pocket-agent new</code>.
+           <a href="https://github.com/antwnakys/pocket-agent/blob/main/docs/installation.md">Full installation guide</a>.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>pocket-agent · MIT licence</span>
+    <span><a href="https://github.com/antwnakys/pocket-agent">Source code</a> ·
+          <a href="https://github.com/antwnakys/pocket-agent/releases">All releases</a> ·
+          <a href="https://github.com/antwnakys/pocket-agent/issues">Report a problem</a></span>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -5,6 +5,7 @@ pocket-agent/
 ├── .github/
 │   └── workflows/
 │       ├── app.yml              # double-click apps (PyInstaller) for Windows/macOS/Linux
+│       ├── pages.yml            # publishes site/ to GitHub Pages
 │       ├── ci.yml               # ruff, pytest + coverage on Linux/Windows/macOS; package build
 │       └── release.yml          # PyPI trusted publishing on v* tags
 ├── docs/                        # this documentation
@@ -19,6 +20,7 @@ pocket-agent/
 ├── packaging/
 │   ├── build.py                 # PyInstaller options for every system
 │   └── pocket_agent_app.py      # entry script of the packaged app
+├── site/                        # the website (GitHub Pages): index.html, download.html
 ├── src/
 │   └── pocket_agent/
 │       ├── __init__.py          # __version__
