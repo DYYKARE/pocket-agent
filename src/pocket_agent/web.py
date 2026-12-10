@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -202,11 +203,23 @@ def escape_html(text: str) -> str:
     )
 
 
-def create_server(agent, name: str, port: int = 8765) -> tuple[ThreadingHTTPServer, WebApp]:
+class LocalServer(ThreadingHTTPServer):
+    """The HTTP server used by `web` and `app`, on 127.0.0.1 only.
+
+    Python's server normally sets SO_REUSEADDR. On Windows that lets a
+    second program open the same port as a running one, so both would
+    "work" and requests would go to either. There we turn it off, so a
+    taken port gives an error, as on other systems.
+    """
+
+    allow_reuse_address = sys.platform != "win32"
+    daemon_threads = True  # don't wait for open connections when stopping
+
+
+def create_server(agent, name: str, port: int = 8765) -> tuple[LocalServer, WebApp]:
     """Make (but don't start) the server. port=0 picks a free port."""
     app = WebApp(agent, name)
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app))
-    server.daemon_threads = True
+    server = LocalServer(("127.0.0.1", port), make_handler(app))
     app.set_port(server.server_address[1])
     return server, app
 

@@ -22,6 +22,7 @@ import os
 import sys
 import threading
 import urllib.request
+from pathlib import Path
 
 PORT = 8766  # the same port as `pocket-agent app`
 TITLE = "pocket-agent"
@@ -94,30 +95,42 @@ def database_works() -> bool:
     import chromadb
     from chromadb.config import Settings
 
-    with tempfile.TemporaryDirectory() as folder:
-        client = chromadb.PersistentClient(
-            path=folder, settings=Settings(anonymized_telemetry=False)
-        )
-        try:
-            items = client.get_or_create_collection("self-test")
-            items.add(
-                ids=["a", "b"], documents=["apple", "boat"], embeddings=[[1.0, 0.0], [0.0, 1.0]]
-            )
-            found = items.query(query_embeddings=[[0.9, 0.1]], n_results=1)
-            ok = found["ids"][0] == ["a"]
-        finally:
-            # Let go of the files so the folder can be removed (Windows).
-            from .config import release_database
+    from .config import release_database, remove_folder
 
-            del client
-            release_database()
+    folder = Path(tempfile.mkdtemp(prefix="pocket-agent-self-test-"))
+    try:
+        client = chromadb.PersistentClient(
+            path=str(folder), settings=Settings(anonymized_telemetry=False)
+        )
+        items = client.get_or_create_collection("self-test")
+        items.add(ids=["a", "b"], documents=["apple", "boat"], embeddings=[[1.0, 0.0], [0.0, 1.0]])
+        found = items.query(query_embeddings=[[0.9, 0.1]], n_results=1)
+        ok = found["ids"][0] == ["a"]
+        del items, client  # drop every reference, so the files can be closed
+    finally:
+        # Close the database files, then remove the folder. Windows can't
+        # delete open files, so remove_folder retries for a few seconds.
+        release_database()
+        remove_folder(folder)
     if not ok:
         print("self-test failed: the search database gave a wrong answer")
     return ok
 
 
 def self_test() -> int:
-    """Check that the (packaged) app can start and serve its page."""
+    """Check that the (packaged) app can start, serve its page and use its database.
+
+    Never raises: a packaged app without a terminal would show an error
+    window instead, and the build machine would wait for someone to close it.
+    """
+    try:
+        return run_self_test()
+    except BaseException as error:  # noqa: BLE001 - report everything, as said above
+        print(f"self-test failed: {type(error).__name__}: {error}")
+        return 1
+
+
+def run_self_test() -> int:
     import json
 
     # Importing these checks that the packaged app contains them.
@@ -147,9 +160,6 @@ def self_test() -> int:
             report = json.loads(response.read())
         print(f"self-test ok: {url} · recommended model {report['recommendation']['model']}")
         return 0
-    except Exception as error:
-        print(f"self-test failed: {error}")
-        return 1
     finally:
         server.shutdown()
         server.server_close()

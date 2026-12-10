@@ -26,6 +26,7 @@ jobs:
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30 # a stuck build stops instead of running for hours
     strategy:
       fail-fast: false
       matrix:
@@ -60,6 +61,7 @@ jobs:
       # --- self-test: start the packaged app, load its page, use the database ---
 
       - name: Self-test (Windows)
+        timeout-minutes: 5
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -70,10 +72,12 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "self-test failed with exit code $($p.ExitCode)" }
 
       - name: Self-test (macOS)
+        timeout-minutes: 5
         if: runner.os == 'macOS'
         run: POCKET_AGENT_HOME="$RUNNER_TEMP/pa-home" dist/pocket-agent.app/Contents/MacOS/pocket-agent --self-test
 
       - name: Self-test (Linux)
+        timeout-minutes: 5
         if: runner.os == 'Linux'
         run: POCKET_AGENT_HOME="$RUNNER_TEMP/pa-home" dist/pocket-agent/pocket-agent --self-test
 

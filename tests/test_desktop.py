@@ -82,3 +82,24 @@ def test_second_start_opens_the_running_app(monkeypatch):
     monkeypatch.setattr("webbrowser.open", lambda url: opened.append(url))
     assert desktop.main([]) == 0
     assert opened == [f"http://127.0.0.1:{desktop.PORT}/"]
+
+
+def test_self_test_never_raises(monkeypatch, capsys):
+    # A packaged app without a terminal would show an error window instead.
+    def broken():
+        raise RuntimeError("database files missing")
+
+    monkeypatch.setattr(desktop, "database_works", broken)
+    assert desktop.main(["--self-test"]) == 1
+    assert "database files missing" in capsys.readouterr().out
+
+
+def test_self_test_leaves_no_database_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setenv("TEMP", str(tmp_path))
+    monkeypatch.setenv("TMP", str(tmp_path))
+    import tempfile
+
+    monkeypatch.setattr(tempfile, "tempdir", None)  # read the variables again
+    assert desktop.database_works()
+    assert list(tmp_path.iterdir()) == []

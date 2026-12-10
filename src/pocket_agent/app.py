@@ -21,13 +21,12 @@ from __future__ import annotations
 import re
 import threading
 from dataclasses import asdict, dataclass
-from http.server import ThreadingHTTPServer
 from importlib import resources
 from pathlib import Path
 
 from . import __version__, hardware, llm
 from . import config as cfg
-from .web import MAX_QUESTION_CHARS, SecureHandler, SecureState, deny_modify
+from .web import MAX_QUESTION_CHARS, LocalServer, SecureHandler, SecureState, deny_modify
 
 # Settings the page may change, with a check for each value.
 EDITABLE_SETTINGS = {
@@ -426,8 +425,7 @@ def pick_folder_default():
 def create_app_server(port: int = 8766, make_agent=None, picker=None):
     """Make (but don't start) the app server. port=0 picks a free port."""
     state = AppState(make_agent=make_agent, picker=picker)
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(state))
-    server.daemon_threads = True
+    server = LocalServer(("127.0.0.1", port), make_handler(state))
     state.set_port(server.server_address[1])
     return server, state
 
