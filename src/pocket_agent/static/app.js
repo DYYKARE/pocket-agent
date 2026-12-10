@@ -301,6 +301,7 @@ function stepModels() {
                                (m.includes(":") ? m : m + ":latest")));
 
   const choices = el("div");
+  let next = null;  // the "continue" button, made below
   const drawChoices = () => {
     clear(choices);
     const all = options.map((o) => ({...o, installed: has(o.name)}))
@@ -318,13 +319,17 @@ function stepModels() {
         el("div", {className: "small muted"},
            (option.size_gb ? `${option.size_gb} GB · ` : "") + option.about))));
     }
+    // The button says whether anything still needs downloading.
+    if (next) {
+      const missing = [app.setup.model, embedName].some((m) => !has(m));
+      next.textContent = missing ? "Download and continue" : "Continue";
+    }
   };
-  drawChoices();
 
   const bar = progressBar();
   bar.hidden = true;
   const line = el("div", {className: "small muted"});
-  const next = el("button", {onclick: async () => {
+  next = el("button", {onclick: async () => {
     const needed = [app.setup.model, embedName].filter((m) => !has(m));
     next.disabled = true;
     for (const model of needed) {
@@ -349,6 +354,7 @@ function stepModels() {
     app.system.ollama = await api("/api/server", {provider: "ollama"});
     stepFolder();
   }}, "Download and continue");
+  drawChoices();
 
   setupPage(2,
     el("h1", {}, "Choose a model"),
@@ -587,7 +593,12 @@ async function openSettings(name) {
   let models = [settings.model];
   try {
     const server = await api("/api/server", {provider: settings.provider, base_url: settings.base_url});
-    if (server.running) models = Array.from(new Set([settings.model, ...server.chat_models]));
+    if (server.running) {
+      // "llama3.2" and "llama3.2:latest" are the same model: list it once.
+      const full = (m) => (m.includes(":") ? m : m + ":latest");
+      const others = server.chat_models.filter((m) => full(m) !== full(settings.model));
+      models = [settings.model, ...others];
+    }
   } catch (error) { /* keep the current model only */ }
 
   const fields = {};
