@@ -31,6 +31,9 @@ pocket-agent = "pocket_agent.cli:app"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+pocket_agent = ["static/*"]  # the app's page, script and style
+
 [tool.ruff]
 line-length = 100
 target-version = "py310"

@@ -46,67 +46,118 @@ def deny_modify(question: str) -> bool:
     return False
 
 
-class WebApp:
-    """The state of one running web UI: the agent, the token, a lock."""
+class SecureState:
+    """What every local web server needs: a fresh token and the allowed hosts."""
 
-    def __init__(self, agent, name: str):
-        self.agent = agent
-        self.name = name
+    def __init__(self):
         self.token = secrets.token_urlsafe(24)
-        self.lock = threading.Lock()  # one question at a time (one conversation)
         self.allowed_hosts: set[str] = set()
-        agent.guard.confirm_fn = deny_modify
 
     def set_port(self, port: int) -> None:
         self.allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
 
-def make_handler(app: WebApp):
-    class Handler(BaseHTTPRequestHandler):
-        server_version = "pocket-agent"
-        sys_version = ""
+class SecureHandler(BaseHTTPRequestHandler):
+    """Request handling shared by `web` and `app`: the security checks and helpers.
 
-        def log_message(self, *args):  # no request log in the terminal
-            pass
+    Subclasses set `state` (a SecureState) and write do_GET / do_POST.
+    """
 
-        # -- helpers ------------------------------------------------------
+    state: SecureState
+    max_body = MAX_QUESTION_CHARS * 4 + 1000
+    server_version = "pocket-agent"
+    sys_version = ""
 
-        def send(self, status: int, body: bytes, content_type: str) -> None:
-            self.send_response(status)
-            self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(len(body)))
-            for key, value in SECURITY_HEADERS.items():
-                self.send_header(key, value)
-            self.end_headers()
-            self.wfile.write(body)
+    def log_message(self, *args):  # no request log in the terminal
+        pass
 
-        def send_json(self, status: int, data: dict) -> None:
-            self.send(status, json.dumps(data).encode(), "application/json")
+    def send(self, status: int, body: bytes, content_type: str) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        for key, value in SECURITY_HEADERS.items():
+            self.send_header(key, value)
+        self.end_headers()
+        self.wfile.write(body)
 
-        def host_ok(self) -> bool:
-            if self.headers.get("Host", "") not in app.allowed_hosts:
-                self.send_json(403, {"error": "wrong host"})
-                return False
-            return True
+    def send_json(self, status: int, data: dict) -> None:
+        self.send(status, json.dumps(data).encode(), "application/json")
 
-        def read_json(self) -> dict | None:
-            """The request body, if the request is allowed to do something."""
-            if not secrets.compare_digest(self.headers.get("X-Token", ""), app.token):
-                self.send_json(403, {"error": "missing or wrong token (reload the page)"})
-                return None
+    def host_ok(self) -> bool:
+        """Refuse requests for any other host name (DNS rebinding)."""
+        if self.headers.get("Host", "") not in self.state.allowed_hosts:
+            self.send_json(403, {"error": "wrong host"})
+            return False
+        return True
+
+    def read_json(self) -> dict | None:
+        """The request body, if the request carries the right token."""
+        if not secrets.compare_digest(self.headers.get("X-Token", ""), self.state.token):
+            self.send_json(403, {"error": "missing or wrong token (reload the page)"})
+            return None
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length > self.max_body:
+                raise ValueError("too long")
+            data = json.loads(self.rfile.read(length) or b"{}")
+            if not isinstance(data, dict):
+                raise ValueError("expected an object")
+            return data
+        except ValueError:
+            self.send_json(400, {"error": "bad request"})
+            return None
+
+    def start_stream(self):
+        """Start an NDJSON reply. Returns emit(event), which sends one line."""
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson")
+        for key, value in SECURITY_HEADERS.items():
+            self.send_header(key, value)
+        self.end_headers()
+
+        def emit(event: dict) -> None:
+            self.wfile.write((json.dumps(event) + "\n").encode())
+            self.wfile.flush()
+
+        return emit
+
+    def stream_answer(self, agent, question: str, lock, extra=None) -> None:
+        """Ask the agent and stream tokens, tool calls and the sources."""
+        emit = self.start_stream()
+        with lock:
             try:
-                length = int(self.headers.get("Content-Length", "0"))
-                if length > MAX_QUESTION_CHARS * 4 + 1000:
-                    raise ValueError("too long")
-                data = json.loads(self.rfile.read(length) or b"{}")
-                if not isinstance(data, dict):
-                    raise ValueError("expected an object")
-                return data
-            except ValueError:
-                self.send_json(400, {"error": "bad request"})
-                return None
+                answer = agent.ask(
+                    question,
+                    on_token=lambda text: emit({"type": "token", "text": text}),
+                    on_tool=lambda text, ok: emit({"type": "tool", "text": text, "ok": ok}),
+                )
+                done = {"type": "done", "sources": answer.sources, "found": answer.found}
+                if extra:
+                    done.update(extra(answer))
+                emit(done)
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # the browser tab was closed
+            except Exception as error:  # e.g. the model server stopped
+                try:
+                    emit({"type": "error", "text": str(error)})
+                except OSError:
+                    pass
 
-        # -- routes -------------------------------------------------------
+
+class WebApp(SecureState):
+    """The state of one running web UI: the agent, the token, a lock."""
+
+    def __init__(self, agent, name: str):
+        super().__init__()
+        self.agent = agent
+        self.name = name
+        self.lock = threading.Lock()  # one question at a time (one conversation)
+        agent.guard.confirm_fn = deny_modify
+
+
+def make_handler(app: WebApp):
+    class Handler(SecureHandler):
+        state = app
 
         def do_GET(self):
             if not self.host_ok():
@@ -138,36 +189,9 @@ def make_handler(app: WebApp):
                 if not question or len(question) > MAX_QUESTION_CHARS:
                     self.send_json(400, {"error": "empty or too long question"})
                     return
-                self.stream_answer(question)
+                self.stream_answer(app.agent, question, app.lock)
             else:
                 self.send_json(404, {"error": "not found"})
-
-        def stream_answer(self, question: str) -> None:
-            self.send_response(200)
-            self.send_header("Content-Type", "application/x-ndjson")
-            for key, value in SECURITY_HEADERS.items():
-                self.send_header(key, value)
-            self.end_headers()
-
-            def emit(event: dict) -> None:
-                self.wfile.write((json.dumps(event) + "\n").encode())
-                self.wfile.flush()
-
-            with app.lock:
-                try:
-                    answer = app.agent.ask(
-                        question,
-                        on_token=lambda text: emit({"type": "token", "text": text}),
-                        on_tool=lambda text, ok: emit({"type": "tool", "text": text, "ok": ok}),
-                    )
-                    emit({"type": "done", "sources": answer.sources, "found": answer.found})
-                except (BrokenPipeError, ConnectionResetError):
-                    pass  # the browser tab was closed
-                except Exception as error:  # e.g. the model server stopped
-                    try:
-                        emit({"type": "error", "text": str(error)})
-                    except OSError:
-                        pass
 
     return Handler
 

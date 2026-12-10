@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="token" content="{{TOKEN}}">
+<title>pocket-agent</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div class="brand">pocket-agent <span class="version">{{VERSION}}</span></div>
+    <nav id="agents" aria-label="Your agents"></nav>
+    <button id="new-agent" type="button" class="secondary">+ New agent</button>
+    <button id="show-system" type="button" class="link">This computer</button>
+  </aside>
+  <main id="main">
+    <div id="loading" class="center muted">Loading…</div>
+  </main>
+</div>
+<noscript>This app needs JavaScript (it only talks to this computer).</noscript>
+</body>
+</html>

@@ -202,3 +202,21 @@ def test_agent_tool_loop_over_openai(server, config):
     _, body = [s for s in server.seen if s[0] == "/v1/chat/completions"][-1]
     tool_message = body["messages"][-1]
     assert tool_message["role"] == "tool" and tool_message["tool_call_id"] == "call_1"
+
+
+def test_using_is_per_thread_and_restores():
+    import threading
+
+    llm.connect("ollama", "")
+    seen = {}
+
+    def other_thread():
+        seen["other"] = llm.current()
+
+    with llm.using("openai", "http://localhost:1234/v1"):
+        assert llm.current() == ("openai", "http://localhost:1234/v1")
+        thread = threading.Thread(target=other_thread)
+        thread.start()
+        thread.join()
+    assert seen["other"] == ("ollama", "")  # another thread keeps the default
+    assert llm.current() == ("ollama", "")  # restored after the block

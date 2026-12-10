@@ -17,7 +17,9 @@ for fakes (so the tests run without any model server).
 from __future__ import annotations
 
 import os
+import threading
 from collections.abc import Iterator
+from contextlib import contextmanager
 
 import ollama
 
@@ -27,16 +29,24 @@ PROVIDERS = ("ollama", "openai")
 
 # The server in use. Defaults can come from environment variables, so
 # `pocket-agent new` and `doctor` can be pointed at LM Studio too.
-_provider = os.environ.get("POCKET_AGENT_PROVIDER", "ollama")
-_base_url = os.environ.get("POCKET_AGENT_BASE_URL", "")
+_default = [
+    os.environ.get("POCKET_AGENT_PROVIDER", "ollama"),
+    os.environ.get("POCKET_AGENT_BASE_URL", ""),
+]
+# The app serves several agents at once, each maybe on another server, so a
+# request can choose its own server for its own thread with `using()`.
+_local = threading.local()
+
+
+def _check(provider: str) -> None:
+    if provider not in PROVIDERS:
+        raise ValueError(f"Unknown provider {provider!r}: choose one of {PROVIDERS}.")
 
 
 def connect(provider: str = "ollama", base_url: str = "") -> None:
-    """Choose the model server for the following calls."""
-    global _provider, _base_url
-    if provider not in PROVIDERS:
-        raise ValueError(f"Unknown provider {provider!r}: choose one of {PROVIDERS}.")
-    _provider, _base_url = provider, base_url
+    """Choose the model server for the following calls (the whole program)."""
+    _check(provider)
+    _default[:] = [provider, base_url]
 
 
 def use_config(config) -> None:
@@ -44,17 +54,29 @@ def use_config(config) -> None:
     connect(config.provider, config.base_url)
 
 
+@contextmanager
+def using(provider: str = "ollama", base_url: str = ""):
+    """Use this server for calls made inside the `with` block, in this thread only."""
+    _check(provider)
+    previous = getattr(_local, "server", None)
+    _local.server = (provider, base_url)
+    try:
+        yield
+    finally:
+        _local.server = previous
+
+
 def current() -> tuple[str, str]:
     """(provider, base_url) in use right now."""
-    return _provider, _base_url
+    return getattr(_local, "server", None) or (_default[0], _default[1])
 
 
 def _openai() -> bool:
-    return _provider == "openai"
+    return current()[0] == "openai"
 
 
 def _url() -> str:
-    return _base_url or openai_compat.DEFAULT_BASE_URL
+    return current()[1] or openai_compat.DEFAULT_BASE_URL
 
 
 def can_pull() -> bool:

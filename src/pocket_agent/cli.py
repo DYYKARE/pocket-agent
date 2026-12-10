@@ -342,6 +342,34 @@ def web(
         server.server_close()
 
 
+@app.command("app")
+def app_command(
+    port: int = typer.Option(8766, "--port", "-p", help="Port on this computer (127.0.0.1)."),
+    open_browser: bool = typer.Option(True, "--open/--no-open", help="Open the browser."),
+) -> None:
+    """Open the app: guided setup and chat with all your agents, in your browser."""
+    from .app import app_url, create_app_server
+
+    try:
+        server, _ = create_app_server(port)
+    except OSError as error:
+        console.print(f"[red]✗[/red] Can't use port {port}: {error}. Try --port 8767")
+        raise typer.Exit(1) from None
+    url = app_url(server)
+    console.print(f"[green]✓[/green] pocket-agent is open at [bold]{url}[/bold]")
+    console.print("[dim]Only this computer can open it. Press Ctrl+C to stop.[/dim]")
+    if open_browser:
+        import webbrowser
+
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        console.print("\nStopped.")
+    finally:
+        server.server_close()
+
+
 @app.command("export")
 def export_command(
     name: str,
