@@ -29,7 +29,7 @@ function megabytes(bytes) {
 }
 
 function showSteps(system) {
-  document.querySelectorAll(".os-tabs button").forEach((tab) => {
+  document.querySelectorAll(".tabs button").forEach((tab) => {
     tab.setAttribute("aria-selected", String(tab.dataset.os === system));
   });
   document.querySelectorAll(".first-run").forEach((list) => {
@@ -56,7 +56,7 @@ async function main() {
   const primaryMeta = document.getElementById("primary-meta");
 
   showSteps(ASSETS[system] ? system : "windows");
-  document.querySelectorAll(".os-tabs button").forEach((tab) => {
+  document.querySelectorAll(".tabs button").forEach((tab) => {
     tab.addEventListener("click", () => showSteps(tab.dataset.os));
   });
 
@@ -65,11 +65,11 @@ async function main() {
     primary.hidden = true;
     primaryMeta.hidden = true;
   } else if (ASSETS[system]) {
-    document.getElementById("title").textContent = `pocket-agent for ${ASSETS[system].name}.`;
+    document.getElementById("title").textContent = `Download pocket-agent for ${ASSETS[system].name}`;
     primaryLabel.textContent = ASSETS[system].label;
     primaryMeta.textContent = system === "macos"
-      ? "For Macs with Apple Silicon (M1 and newer). Intel Mac? Use Python, below."
-      : "Not your system? All versions are listed below.";
+      ? "For Macs with Apple Silicon (M1 and newer). Intel Mac? Use Python (below)."
+      : "Wrong system? All versions are below.";
   }
 
   const release = await newestRelease();
@@ -80,7 +80,7 @@ async function main() {
       .then((r) => (r.ok ? r.json() : null)).catch(() => null);
     if (Array.isArray(check) && check.length === 0) {
       document.getElementById("no-release").hidden = false;
-      primary.classList.add("ghost");
+      primary.classList.add("plain");
       primaryLabel.textContent = "Not released yet";
       primary.href = `https://github.com/${REPO}`;
       document.querySelectorAll("[data-asset]").forEach((link) => {

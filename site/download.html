@@ -13,123 +13,118 @@
 <body>
 
 <header class="wrap top">
-  <a class="wordmark" href="./"><img src="favicon.svg" alt="" width="22" height="22">pocket-agent</a>
+  <a class="logo" href="./"><img src="favicon.svg" alt="" width="22" height="22">pocket-agent</a>
   <nav>
-    <a href="./">About</a>
+    <a href="./">Home</a>
     <a href="https://github.com/antwnakys/pocket-agent">GitHub</a>
   </nav>
 </header>
 
 <main>
-  <div class="wrap dl-hero">
-   <div class="grid">
+  <div class="wrap hero">
     <div>
-    <p class="eyebrow">Download</p>
-    <h1 id="title">Get pocket-agent.</h1>
-    <p class="lede" id="subtitle">Free, no account. The app walks you through the rest of the setup.</p>
+      <h1 id="title">Download pocket-agent</h1>
+      <p class="intro">It's free and you don't need an account. Once it's
+         installed, the app walks you through the rest of the setup.</p>
 
-    <div class="dl-main">
-      <a class="button" id="primary" href="https://github.com/antwnakys/pocket-agent/releases/latest">
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 3v10m0 0 4-4m-4 4-4-4M4 16h12" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span id="primary-label">Download</span>
-      </a>
-      <p class="dl-meta" id="primary-meta">Choose your system below.</p>
-      <p class="notice" id="no-release" hidden>
-        The first version hasn't been published yet, so there's nothing to
-        download today. Watch the
-        <a href="https://github.com/antwnakys/pocket-agent">project on GitHub</a>
-        to hear when it is, or install it with Python (at the bottom of this page).
-      </p>
-      <p class="notice" id="mobile" hidden>
-        pocket-agent runs on a computer, not a phone or tablet. Open this page
-        on a Windows PC, a Mac or a Linux computer.
-      </p>
+      <div class="download-box">
+        <a class="button" id="primary" href="https://github.com/antwnakys/pocket-agent/releases/latest">
+          <span id="primary-label">Download</span>
+        </a>
+        <p class="muted" id="primary-meta">Pick your system below.</p>
+        <p class="notice" id="no-release" hidden>
+          I haven't published the first version yet, so there's nothing to
+          download right now. You can follow the
+          <a href="https://github.com/antwnakys/pocket-agent">project on GitHub</a>,
+          or install it with Python (see the bottom of this page).
+        </p>
+        <p class="notice" id="mobile" hidden>
+          pocket-agent runs on a computer, not on a phone or tablet. Open this
+          page on a Windows PC, a Mac or a Linux computer.
+        </p>
+      </div>
     </div>
+    <div>
+      <figure class="screenshot">
+        <img src="images/app-setup.png" width="1100" height="720"
+             alt="The app's first setup step: it shows the computer's memory, processor, graphics and free disk, and recommends a model.">
+      </figure>
+      <p class="caption">What you see when you open it for the first time.</p>
     </div>
-    <figure class="shot">
-      <div class="bar" aria-hidden="true"><i></i><i></i><i></i></div>
-      <img src="images/app-setup.png" width="1100" height="720"
-           alt="The app's first setup step: it shows this computer's memory, processor, graphics and free disk, and recommends a model.">
-    </figure>
-   </div>
   </div>
 
   <section>
     <div class="wrap">
       <h2>All versions</h2>
-      <ul class="others">
+      <ul class="versions">
         <li>
-          <div class="what"><strong>Windows</strong><span>Windows 10 or 11 · zip file</span></div>
+          <strong>Windows</strong><span>Windows 10 or 11, zip file</span>
           <a data-asset="windows" href="https://github.com/antwnakys/pocket-agent/releases/latest">Download for Windows</a>
         </li>
         <li>
-          <div class="what"><strong>macOS</strong><span>Apple Silicon (M1 and newer) · disk image</span></div>
+          <strong>macOS</strong><span>Apple Silicon (M1 and newer), disk image</span>
           <a data-asset="macos" href="https://github.com/antwnakys/pocket-agent/releases/latest">Download for Mac</a>
         </li>
         <li>
-          <div class="what"><strong>Linux</strong><span>64-bit · tar.gz, opens in your browser</span></div>
+          <strong>Linux</strong><span>64-bit, tar.gz (opens in your browser)</span>
           <a data-asset="linux" href="https://github.com/antwnakys/pocket-agent/releases/latest">Download for Linux</a>
         </li>
       </ul>
-      <p class="small" id="version-line"></p>
+      <p class="muted" id="version-line" style="margin-top:0.8rem"></p>
     </div>
   </section>
 
   <section>
-    <div class="wrap two">
+    <div class="wrap cols">
       <div>
         <h2>Opening it the first time</h2>
-        <p>
-          The app isn't signed with a paid developer certificate yet, so your
-          computer asks you to confirm once. After that it opens normally.
-        </p>
+        <p>The app isn't signed yet (that needs a paid developer certificate),
+           so your computer will ask you to confirm the first time you open it.
+           After that it opens normally.</p>
       </div>
       <div>
-        <div class="os-tabs" role="tablist" aria-label="Instructions for">
+        <div class="tabs" role="tablist" aria-label="Instructions for">
           <button role="tab" data-os="windows" aria-selected="false">Windows</button>
           <button role="tab" data-os="macos" aria-selected="false">macOS</button>
           <button role="tab" data-os="linux" aria-selected="false">Linux</button>
         </div>
 
         <ol class="first-run" data-steps="windows" hidden>
-          <li>Open the downloaded zip and choose <strong>Extract all</strong>.</li>
+          <li>Right-click the downloaded zip and choose <strong>Extract all</strong>.</li>
           <li>Open the <code>pocket-agent</code> folder and double-click <code>pocket-agent.exe</code>.</li>
-          <li>If you see “Windows protected your PC”, click <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
-          <li>Follow the steps in the window.</li>
+          <li>If it says “Windows protected your PC”, click <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
         </ol>
 
         <ol class="first-run" data-steps="macos" hidden>
-          <li>Open the downloaded <code>.dmg</code> and drag <strong>pocket-agent</strong> into Applications.</li>
-          <li>Open it from Applications. macOS says it can't check the app: click <strong>Done</strong>.</li>
-          <li>Open <strong>System Settings → Privacy &amp; Security</strong>, scroll down and click <strong>Open Anyway</strong>.</li>
-          <li>Follow the steps in the window.</li>
+          <li>Open the <code>.dmg</code> and drag <strong>pocket-agent</strong> into Applications.</li>
+          <li>Open it. macOS says it can't check the app: click <strong>Done</strong>.</li>
+          <li>Go to <strong>System Settings → Privacy &amp; Security</strong>, scroll down and click <strong>Open Anyway</strong>.</li>
         </ol>
 
         <ol class="first-run" data-steps="linux" hidden>
           <li>Unpack it: <code>tar -xzf pocket-agent-linux.tar.gz</code></li>
-          <li>Start it: <code>./pocket-agent/pocket-agent</code></li>
-          <li>It opens in your browser. Follow the steps there.</li>
+          <li>Run it: <code>./pocket-agent/pocket-agent</code></li>
+          <li>It opens in your browser.</li>
         </ol>
       </div>
     </div>
   </section>
 
   <section>
-    <div class="wrap two">
+    <div class="wrap cols">
       <div>
-        <h2>What happens next</h2>
-        <p>The app checks your computer and recommends a model. If you don't have
-           Ollama (the free program that runs the model), it shows you how to
-           install it and starts it for you. Then it downloads the model, 2 to 5 GB
-           depending on your computer, and reads your folder.</p>
+        <h2>After that</h2>
+        <p>The app checks your computer and suggests a model. If you don't
+           have Ollama yet, it shows you how to install it. Then it downloads
+           the model (2 to 5 GB, depending on your computer) and reads your folder.</p>
       </div>
       <div>
-        <h2>With Python instead</h2>
-        <p>For developers, or Intel Macs. Needs Python 3.10 or newer.</p>
-        <pre class="cmd">pip install git+https://github.com/antwnakys/pocket-agent.git
+        <h2>Installing with Python</h2>
+        <p>For developers, or if you have an Intel Mac. You need Python 3.10 or newer.</p>
+        <pre>pip install git+https://github.com/antwnakys/pocket-agent.git
 pocket-agent app</pre>
-        <p class="small">Or skip the app and use the terminal: <code>pocket-agent new</code>.
-           <a href="https://github.com/antwnakys/pocket-agent/blob/main/docs/installation.md">Full installation guide</a>.</p>
+        <p class="muted">More options in the
+           <a href="https://github.com/antwnakys/pocket-agent/blob/main/docs/installation.md">installation guide</a>.</p>
       </div>
     </div>
   </section>
@@ -137,9 +132,8 @@ pocket-agent app</pre>
 
 <footer>
   <div class="wrap">
-    <span>pocket-agent · MIT licence</span>
-    <span><a href="https://github.com/antwnakys/pocket-agent">Source code</a> ·
-          <a href="https://github.com/antwnakys/pocket-agent/releases">All releases</a> ·
+    <span>Made by <a href="https://github.com/antwnakys">antwnakys</a> · MIT licence</span>
+    <span><a href="https://github.com/antwnakys/pocket-agent/releases">All releases</a> ·
           <a href="https://github.com/antwnakys/pocket-agent/issues">Report a problem</a></span>
   </div>
 </footer>

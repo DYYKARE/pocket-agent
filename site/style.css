@@ -1,283 +1,122 @@
-/* pocket-agent website. Plain CSS, system fonts (no font downloads, so
-   visitors' browsers don't contact anyone else). */
+/* pocket-agent website. Plain CSS, the computer's own fonts (nothing is
+   downloaded from other sites). */
 
 :root {
-  --paper: #f5f1ea;
-  --paper-deep: #ece6db;
-  --card: #fbf9f5;
-  --ink: #1f1d1a;
-  --ink-soft: #4a463f;
-  --muted: #7a7368;
-  --rule: #d9d1c4;
-  --accent: #2c5a4b;       /* deep green, used sparingly */
-  --accent-ink: #f5f1ea;
-  --mark: #e9dfb8;          /* highlighter yellow for citations */
-
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Charter,
-    "Bitstream Charter", Georgia, serif;
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
-
-  --measure: 36rem;
-  --wide: 110rem;                         /* almost the whole screen, even on big monitors */
-  --gutter: clamp(1.25rem, 5vw, 6rem);    /* side margins grow with the screen */
+  --bg: #fbfaf7;
+  --text: #22201c;
+  --soft: #55514a;
+  --muted: #868075;
+  --line: #e4dfd5;
+  --box: #ffffff;
+  --green: #2c5a4b;
+  --page: 96rem;   /* widest the page gets: fills a big screen, text stays normal size */
+  --side: clamp(1.25rem, 4vw, 3rem);
 }
 
 * { box-sizing: border-box; }
 
-/* Everything is sized in rem, so this scales the whole page up a little on
-   big screens (16px on laptops, up to 19px on wide monitors). */
-html { -webkit-text-size-adjust: 100%; font-size: clamp(16px, 0.35vw + 12.5px, 19px); }
-
 body {
   margin: 0;
-  background: var(--paper);
-  color: var(--ink);
-  font: 1.0625rem/1.6 var(--sans);
-  -webkit-font-smoothing: antialiased;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
-a { color: inherit; text-decoration-color: var(--rule); text-underline-offset: 3px; }
-a:hover { text-decoration-color: currentColor; }
+a { color: var(--green); text-underline-offset: 2px; }
 
-img { max-width: 100%; display: block; }
+/* Pictures keep their real shape (height follows width) and never get
+   bigger than they really are. */
+img { display: block; max-width: 100%; height: auto; }
 
-.wrap { max-width: var(--wide); margin: 0 auto; padding-inline: var(--gutter); }
+.wrap { max-width: var(--page); margin: 0 auto; padding-inline: var(--side); }
 
-/* --- top bar ------------------------------------------------------------ */
+h1, h2, h3 { line-height: 1.25; margin: 0 0 0.6rem; }
+h1 { font-size: clamp(1.8rem, 3vw, 2.4rem); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.45rem; font-weight: 650; margin-bottom: 0.8rem; }
+h3 { font-size: 1.05rem; font-weight: 650; margin-bottom: 0.25rem; }
 
-.top {
-  display: flex; align-items: center; justify-content: space-between;
-  padding-block: 1.4rem;
-  font-size: 0.95rem;
-}
-.wordmark {
-  font-family: var(--serif); font-size: 1.25rem; font-weight: 600;
-  text-decoration: none; letter-spacing: -0.01em;
-  display: inline-flex; align-items: center; gap: 0.55rem;
-}
-.wordmark svg { width: 22px; height: 22px; }
-.top nav { display: flex; gap: 1.6rem; }
-.top nav a { text-decoration: none; color: var(--ink-soft); }
-.top nav a:hover { color: var(--ink); }
+p { margin: 0 0 1rem; max-width: 38rem; }
+ul, ol { padding-left: 1.2rem; margin: 0 0 1rem; max-width: 38rem; }
+li { margin-bottom: 0.35rem; }
+code { font: 0.9em ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; background: #f0ece4; padding: 0.1em 0.35em; border-radius: 4px; }
 
-/* --- type --------------------------------------------------------------- */
+.intro { font-size: 1.1rem; color: var(--soft); }
+.muted { color: var(--muted); font-size: 0.92rem; }
 
-h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: -0.015em; }
+/* --- top bar --- */
+.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1.1rem; }
+.logo { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 700; color: var(--text); text-decoration: none; }
+.top nav { display: flex; gap: 1.4rem; font-size: 0.95rem; }
+.top nav a { color: var(--soft); text-decoration: none; }
+.top nav a:hover { color: var(--text); text-decoration: underline; }
 
-h1 {
-  font-size: clamp(2.4rem, min(4.6vw, 8.5vh), 5.4rem);  /* also fits short laptop screens */
-  line-height: 1.04;
-  margin: 0 0 1.6rem;
-  max-width: 13ch;
-}
-h2 { font-size: clamp(1.7rem, 2.6vw, 2.9rem); line-height: 1.15; margin: 0 0 1rem; }
-h3 { font-size: 1.2rem; margin: 0 0 0.4rem; }
-
-.lede { font-size: clamp(1.1rem, min(1.1vw, 1.9vh) + 0.5rem, 1.4rem); line-height: 1.55; color: var(--ink-soft); max-width: var(--measure); margin: 0; }
-
-.eyebrow {
-  font-family: var(--mono); font-size: 0.78rem; text-transform: uppercase;
-  letter-spacing: 0.08em; color: var(--muted); margin: 0 0 1rem;
-}
-
-p { max-width: var(--measure); }
-
-code, .mono { font-family: var(--mono); font-size: 0.88em; }
-
-/* --- buttons ------------------------------------------------------------ */
-
+/* --- buttons --- */
 .button {
-  display: inline-flex; align-items: center; gap: 0.6rem;
-  background: var(--ink); color: var(--paper);
-  padding: 0.85rem 1.35rem; border-radius: 6px;
-  text-decoration: none; font-weight: 600; font-size: 1rem;
-  border: 1px solid var(--ink);
-  transition: background 0.15s, transform 0.15s;
+  display: inline-block; background: var(--green); color: #fff; text-decoration: none;
+  padding: 0.65rem 1.15rem; border-radius: 6px; font-weight: 600;
 }
-.button:hover { background: #000; transform: translateY(-1px); }
-.button.ghost { background: transparent; color: var(--ink); border-color: var(--rule); }
-.button.ghost:hover { border-color: var(--ink); background: transparent; }
-.button svg { width: 18px; height: 18px; }
+.button:hover { background: #234a3d; }
+.button.plain { background: none; color: var(--text); border: 1px solid var(--line); }
+.button.plain:hover { border-color: var(--muted); }
+.buttons { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-top: 1.4rem; }
 
-.actions { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; margin-top: 2rem; }
-.small { font-size: 0.88rem; color: var(--muted); }
+/* --- the first part of the page --- */
+.hero { display: grid; gap: 2.5rem; align-items: center; padding-block: 2.5rem 3.5rem; }
 
-/* --- hero --------------------------------------------------------------- */
-
-.hero { padding-block: 3rem 4rem; }
-.hero .grid { display: grid; grid-template-columns: 1fr; gap: 3rem; }
-
-.shot {
-  margin: 0;
-  border-radius: 10px;
-  overflow: hidden;
-  border: 1px solid var(--rule);
-  background: var(--card);
-  box-shadow: 0 1px 0 rgba(0,0,0,0.03), 0 18px 40px -22px rgba(40, 30, 10, 0.35);
+.screenshot {
+  margin: 0; justify-self: center; width: 100%; max-width: 1100px;
+  border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+  box-shadow: 0 10px 30px -18px rgba(0, 0, 0, 0.35);
 }
-.shot .bar {
-  display: flex; gap: 6px; padding: 10px 12px;
-  border-bottom: 1px solid var(--rule); background: var(--paper-deep);
+.screenshot + .caption { margin-top: 0.6rem; }
+.caption { font-size: 0.88rem; color: var(--muted); }
+
+/* --- sections --- */
+section { padding-block: 3rem; border-top: 1px solid var(--line); }
+.cols { display: grid; gap: 2rem; }
+.cols > div > :last-child { margin-bottom: 0; }
+
+.answer {
+  background: var(--box); border: 1px solid var(--line); border-radius: 8px;
+  padding: 1.1rem 1.3rem; max-width: 38rem; font-size: 0.97rem;
 }
-.shot .bar i { width: 10px; height: 10px; border-radius: 50%; background: #cfc6b7; }
-figcaption { font-size: 0.85rem; color: var(--muted); margin-top: 0.8rem; }
+.answer p { margin-bottom: 0.6rem; }
+.answer .sources { font: 0.85rem ui-monospace, Menlo, Consolas, monospace; color: var(--soft); margin: 0; }
 
-/* --- sections ----------------------------------------------------------- */
+.faq h3 { margin-top: 1.2rem; }
+.faq h3:first-child { margin-top: 0; }
 
-section { padding-block: clamp(4rem, 8vw, 8rem); border-top: 1px solid var(--rule); }
+footer { border-top: 1px solid var(--line); padding-block: 1.5rem 2.5rem; color: var(--muted); font-size: 0.9rem; }
+footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.8rem; }
+footer a { color: var(--muted); }
 
-.two { display: grid; grid-template-columns: 1fr; gap: 3rem; align-items: start; }
-
-/* numbered steps */
-.steps { list-style: none; padding: 0; margin: 2.5rem 0 0; display: grid; gap: 2.2rem; }
-.steps li { display: grid; grid-template-columns: 3rem 1fr; gap: 1rem; }
-.steps .n {
-  font-family: var(--serif); font-size: 2rem; line-height: 1; color: var(--accent);
-}
-.steps p { margin: 0; color: var(--ink-soft); }
-
-/* the example exchange */
-.exchange {
-  background: var(--card); border: 1px solid var(--rule); border-radius: 10px;
-  padding: clamp(1.4rem, 2.5vw, 2.6rem); max-width: 46rem;
-}
-.exchange .q { font-weight: 600; margin: 0 0 1rem; }
-.exchange .q::before { content: "You asked"; display: block; }
-.exchange .a { font-family: var(--serif); font-size: 1.15rem; line-height: 1.55; margin: 0 0 1.2rem; }
-.exchange .q::before, .exchange .src-label {
-  font-family: var(--mono); font-size: 0.72rem; font-weight: 400; text-transform: uppercase;
-  letter-spacing: 0.08em; color: var(--muted); margin-bottom: 0.3rem;
-}
-.exchange mark { background: var(--mark); padding: 0 0.15em; border-radius: 2px; }
-.exchange .src { font-family: var(--mono); font-size: 0.82rem; color: var(--ink-soft); margin: 0; }
-.exchange .src-label { display: block; }
-
-/* the "won't do" list */
-.wont { list-style: none; padding: 0; margin: 2rem 0 0; display: grid; gap: 0; }
-.wont li {
-  display: grid; grid-template-columns: 1fr; gap: 0.3rem;
-  padding: 1.3rem 0; border-top: 1px solid var(--rule);
-}
-.wont li:last-child { border-bottom: 1px solid var(--rule); }
-.wont strong { font-family: var(--serif); font-size: 1.15rem; font-weight: 600; }
-.wont span { color: var(--ink-soft); max-width: var(--measure); }
-
-/* file types */
-.formats { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1.6rem 0 0; padding: 0; list-style: none; }
-.formats li {
-  font-family: var(--mono); font-size: 0.85rem;
-  padding: 0.3rem 0.65rem; border: 1px solid var(--rule); border-radius: 4px; background: var(--card);
-}
-
-/* questions */
-.faq { display: grid; grid-template-columns: 1fr; gap: 2rem 3.5rem; margin-top: 2.5rem; }
-.faq h3 { font-size: 1.1rem; }
-.faq p { margin: 0; color: var(--ink-soft); }
-
-/* closing call to action */
-.closing { text-align: left; padding-block: clamp(5rem, 10vw, 10rem); }
-.closing h2 { font-size: clamp(2rem, 4.4vw, 4.6rem); max-width: 18ch; }
-
-/* footer */
-footer { border-top: 1px solid var(--rule); padding: 2rem 0 3rem; font-size: 0.88rem; color: var(--muted); }
-footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; }
-
-/* --- download page ------------------------------------------------------ */
-
-.dl-hero { padding-block: 3rem 4rem; }
-.dl-hero .grid { display: grid; grid-template-columns: 1fr; gap: 3rem; align-items: center; }
-.dl-main {
-  background: var(--card); border: 1px solid var(--rule); border-radius: 12px;
-  padding: 2.2rem; margin-top: 2.5rem; max-width: 44rem;
-}
-.dl-main .button { font-size: 1.08rem; padding: 1rem 1.6rem; }
-.dl-meta { margin: 1rem 0 0; font-size: 0.9rem; color: var(--muted); }
-.notice {
-  margin-top: 1.4rem; padding: 0.9rem 1.1rem; border-left: 3px solid var(--accent);
-  background: var(--paper); font-size: 0.95rem; color: var(--ink-soft); max-width: 40rem;
-}
+/* --- download page --- */
+.download-box { border: 1px solid var(--line); background: var(--box); border-radius: 8px; padding: 1.4rem; max-width: 34rem; margin-top: 1.4rem; }
+.download-box .button { font-size: 1.05rem; padding: 0.8rem 1.4rem; }
+.download-box p:last-child { margin-bottom: 0; }
+.download-box .muted { margin: 0.8rem 0 0; }
+.notice { margin-top: 1rem; padding: 0.7rem 0.9rem; background: #f3efe6; border-radius: 6px; font-size: 0.95rem; }
 .notice[hidden] { display: none; }
 
-.others { list-style: none; padding: 0; margin: 1.5rem 0 0; max-width: 44rem; }
-.others li {
-  display: flex; justify-content: space-between; align-items: baseline; gap: 1rem;
-  padding: 1rem 0; border-top: 1px solid var(--rule);
-}
-.others li:last-child { border-bottom: 1px solid var(--rule); }
-.others .what strong { display: block; font-family: var(--serif); font-size: 1.1rem; }
-.others .what span { font-size: 0.88rem; color: var(--muted); }
-.others a { white-space: nowrap; font-weight: 600; }
+.versions { list-style: none; padding: 0; margin: 0; max-width: none; display: grid; gap: 0.8rem; }
+.versions li { margin: 0; border: 1px solid var(--line); background: var(--box); border-radius: 8px; padding: 1rem 1.2rem; }
+.versions strong { display: block; }
+.versions span { display: block; color: var(--muted); font-size: 0.9rem; margin-bottom: 0.5rem; }
 
-.first-run { counter-reset: s; list-style: none; padding: 0; margin: 1.5rem 0 0; max-width: var(--measure); }
-.first-run li { counter-increment: s; position: relative; padding: 0 0 1.1rem 2.4rem; color: var(--ink-soft); }
-.first-run li::before {
-  content: counter(s); position: absolute; left: 0; top: -0.1rem;
-  font-family: var(--serif); font-size: 1.3rem; color: var(--accent);
-}
+.tabs { display: flex; gap: 0.4rem; margin-bottom: 0.9rem; flex-wrap: wrap; }
+.tabs button { font: inherit; font-size: 0.9rem; padding: 0.3rem 0.8rem; border-radius: 6px; border: 1px solid var(--line); background: var(--box); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--text); color: #fff; border-color: var(--text); }
+.first-run[hidden] { display: none; }
 
-.os-tabs { display: flex; gap: 0.4rem; margin-top: 1.5rem; flex-wrap: wrap; }
-.os-tabs button {
-  font: inherit; font-size: 0.92rem; padding: 0.45rem 0.9rem; border-radius: 999px;
-  border: 1px solid var(--rule); background: transparent; color: var(--ink-soft); cursor: pointer;
-}
-.os-tabs button[aria-selected="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+pre { font: 0.88rem ui-monospace, Menlo, Consolas, monospace; background: #22201c; color: #eee; padding: 0.9rem 1rem; border-radius: 6px; overflow-x: auto; max-width: 38rem; }
 
-pre.cmd {
-  font-family: var(--mono); font-size: 0.88rem; background: var(--ink); color: #eae5dc;
-  padding: 1rem 1.2rem; border-radius: 8px; overflow-x: auto; max-width: 40rem;
-}
-
-/* --- wider screens ------------------------------------------------------ */
-
-@media (min-width: 880px) {
-  /* The first screen is filled by the headline and the app picture. */
-  .hero { min-height: calc(100vh - 5.5rem); display: flex; align-items: center; padding-block: 2rem 5rem; }
-  .hero .grid { width: 100%; grid-template-columns: 0.8fr 1.2fr; align-items: center; gap: clamp(3rem, 5vw, 7rem); }
-  .two { grid-template-columns: 1fr 1fr; gap: clamp(3rem, 6vw, 8rem); align-items: center; }
-  .two.flip > :first-child { order: 2; }
-  .wont li { grid-template-columns: minmax(14rem, 0.35fr) 1fr; gap: 3rem; }
-  .wont span { max-width: 44rem; }
-  .faq { grid-template-columns: 1fr 1fr; }
-}
-
-@media (min-width: 880px) {
-  .dl-hero { min-height: calc(100vh - 5.5rem); display: flex; align-items: center; }
-  .dl-hero .grid { width: 100%; grid-template-columns: 0.9fr 1.1fr; gap: clamp(3rem, 5vw, 7rem); }
-  /* the three versions side by side, as cards */
-  .others { max-width: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2rem; }
-  .others li, .others li:last-child {
-    flex-direction: column; align-items: flex-start; gap: 1.4rem;
-    border: 1px solid var(--rule); border-radius: 10px; background: var(--card); padding: 1.6rem;
-  }
-  .others .what strong { font-size: 1.4rem; }
-}
-
-@media (min-width: 1400px) {
-  .faq { grid-template-columns: repeat(3, 1fr); }
-  .formats li { font-size: 0.95rem; padding: 0.4rem 0.8rem; }
+/* --- wider screens: side by side --- */
+@media (min-width: 900px) {
+  .hero { grid-template-columns: minmax(20rem, 0.75fr) 1.25fr; gap: 3.5rem; padding-block: 3.5rem 4.5rem; }
+  .cols { grid-template-columns: 1fr 1fr; gap: 3.5rem; }
+  .versions { grid-template-columns: repeat(3, 1fr); }
 }
 
 @media (max-width: 560px) {
-  body { font-size: 16px; }
-  .top nav a.hide-sm { display: none; }
-  section { padding: 3.5rem 0; }
-  .hero { padding-block: 2.5rem; }
-  .exchange, .dl-main { padding: 1.4rem; }
-  .others li { flex-direction: column; gap: 0.3rem; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .button { transition: none; }
-}
-
-/* Laptops (wide but short screens): give the text more room and tighten the
-   spacing, so the download buttons are visible without scrolling. */
-@media (min-width: 880px) and (max-height: 860px) {
-  .hero .grid { grid-template-columns: 1fr 1fr; }
-  .hero h1 { font-size: clamp(2.4rem, 7.2vh, 4.4rem); margin-bottom: 1.1rem; }
-  .hero .eyebrow { margin-bottom: 0.7rem; }
-  .hero .lede { font-size: 1.12rem; }
-  .hero .actions { margin-top: 1.4rem; }
-  .hero { padding-block: 1rem 3rem; }
+  .top nav a.wide-only { display: none; }
 }
