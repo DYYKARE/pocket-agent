@@ -14,7 +14,7 @@ No database server, API key or network service other than the model server is ne
 
 ## Install for use
 
-The package is not on PyPI.
+The package is not on PyPI yet. When it is, its name will be `pocketagent` (`pip install pocketagent`); the command it installs is still `pocket-agent`.
 
 1. Install and start Ollama from [ollama.com](https://ollama.com).
 2. Install `pocket-agent`:
@@ -32,7 +32,7 @@ The package is not on PyPI.
 To read scanned PDFs, also install [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) and the `ocr` extra (`pytesseract`, `pypdfium2`):
 
 ```bash
-pip install "pocket-agent[ocr] @ git+https://github.com/antwnakys/pocket-agent.git"
+pip install "pocketagent[ocr] @ git+https://github.com/antwnakys/pocket-agent.git"
 ```
 
 To pull models yourself instead:
@@ -111,7 +111,7 @@ The answer should cite `team-notes.txt`.
 ## Uninstall
 
 ```bash
-pip uninstall pocket-agent
+pip uninstall pocketagent
 ```
 
 Agent data is not removed by `pip`. Delete agents with `pocket-agent delete <name>`, or remove the `POCKET_AGENT_HOME` directory.

@@ -2,7 +2,7 @@
 
 ## 0.1.0 (unreleased)
 
-First release.
+First release, published on PyPI as `pocketagent` (the command is `pocket-agent`).
 
 ### Agents
 - `pocket-agent new`: a wizard, or fully from options with `--yes`. It downloads missing Ollama models.
@@ -22,7 +22,7 @@ First release.
 
 ### Files
 - PDF, DOCX, XLSX, PPTX, ODT, EPUB, HTML, CSV/TSV, Markdown and other text files.
-- Optional OCR for scanned PDFs: `pip install "pocket-agent[ocr]"` plus Tesseract.
+- Optional OCR for scanned PDFs: `pip install "pocketagent[ocr]"` plus Tesseract.
 - Files without text are reported after indexing.
 
 ### Models

@@ -193,7 +193,7 @@ Scanned PDFs are images, so they have no text to read. To read them:
 2. Install the OCR extra into the same environment as pocket-agent:
 
    ```bash
-   pip install "pocket-agent[ocr] @ git+https://github.com/antwnakys/pocket-agent.git"
+   pip install "pocketagent[ocr] @ git+https://github.com/antwnakys/pocket-agent.git"
    ```
 
 3. Check that `pocket-agent doctor` shows `OCR (optional) ✓`, then run `pocket-agent update <name>`. PDFs that gave no text before are read again; nothing else is re-embedded.

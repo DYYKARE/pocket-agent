@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "pocket-agent"
+name = "pocketagent"  # the PyPI name; the command is still `pocket-agent`
 version = "0.1.0"
 description = "Create your own local AI agent that chats with a folder of files. Runs offline on Ollama, safe by default."
 readme = "README.md"
