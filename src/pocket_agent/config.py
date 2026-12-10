@@ -230,7 +230,28 @@ def delete_agent(name: str) -> None:
     if target.parent != root or not (target / "agent.yaml").exists():
         raise FileNotFoundError(f"No agent called {name!r}.")
     release_database()
-    shutil.rmtree(target)
+    remove_folder(target)
+
+
+def remove_folder(target: Path, attempts: int = 20, wait: float = 0.25) -> None:
+    """shutil.rmtree, but patient on Windows.
+
+    Windows refuses to delete a file that is still open, and it can take a
+    moment after the database is closed before the files are really free
+    (virus scanners do this too). So on PermissionError, wait and try again.
+    """
+    import time
+
+    for attempt in range(attempts):
+        try:
+            shutil.rmtree(target)
+            return
+        except FileNotFoundError:
+            return  # already gone
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(wait)
 
 
 def release_database() -> None:

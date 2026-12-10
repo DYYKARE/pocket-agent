@@ -61,3 +61,37 @@ def test_every_template_has_a_label():
 
     assert set(TEMPLATES) | {"custom"} == set(TEMPLATE_LABELS)
     assert "diagnose" in TEMPLATES["clinic"]  # the clinic template must not play doctor
+
+
+def test_remove_folder_retries_while_windows_holds_a_file(tmp_path, monkeypatch):
+    import shutil
+
+    from pocket_agent import config as cfg
+
+    target = tmp_path / "agent"
+    target.mkdir()
+    real_rmtree = shutil.rmtree
+    calls = []
+
+    def flaky_rmtree(path):
+        calls.append(path)
+        if len(calls) < 3:  # "being used by another process", twice
+            raise PermissionError(13, "The process cannot access the file")
+        real_rmtree(path)
+
+    monkeypatch.setattr(cfg.shutil, "rmtree", flaky_rmtree)
+    cfg.remove_folder(target, wait=0)
+    assert len(calls) == 3 and not target.exists()
+
+
+def test_remove_folder_gives_up_eventually(tmp_path, monkeypatch):
+    import pytest
+
+    from pocket_agent import config as cfg
+
+    def always_locked(path):
+        raise PermissionError(13, "locked")
+
+    monkeypatch.setattr(cfg.shutil, "rmtree", always_locked)
+    with pytest.raises(PermissionError):
+        cfg.remove_folder(tmp_path, attempts=3, wait=0)
