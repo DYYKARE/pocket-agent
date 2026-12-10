@@ -156,7 +156,7 @@
 - Each request runs inside `llm.using(...)` (per thread) instead of changing the global server, because one app serves agents on different servers at the same time.
 
 **Trade-offs:**
-- The apps are ~200 MB (ChromaDB and its dependencies) and unsigned; Windows and macOS warn on first start. Signing needs paid certificates.
+- The apps are large (70–100 MB to download, about 200 MB unpacked, mostly ChromaDB and its dependencies) and unsigned; Windows and macOS warn on first start. Signing needs paid certificates.
 - PyInstaller only builds for the system it runs on, hence a three-system workflow. The macOS build is for Apple Silicon.
 - The app never runs tools that change files, because it can't ask first like the terminal does.
 
