@@ -24,9 +24,12 @@ dependencies = [
 dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.5"]
 # Optional: read scanned PDFs. Also needs the Tesseract program installed.
 ocr = ["pytesseract>=0.3", "pypdfium2>=4"]
+# Optional: show the app in its own window instead of a browser tab.
+desktop = ["pywebview>=5"]
 
 [project.scripts]
 pocket-agent = "pocket_agent.cli:app"
+pocket-agent-app = "pocket_agent.desktop:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
