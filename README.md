@@ -1,6 +1,6 @@
 # pocket-agent
 
-**Website and downloads:** [antwnakys.github.io/pocket-agent](https://antwnakys.github.io/pocket-agent/)
+**Website and downloads:** [pocketagent.me](https://pocketagent.me)
 
 ## 📚 Documentation
 | | |

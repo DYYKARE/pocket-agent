@@ -1,5 +1,6 @@
 # Publishes the website in site/ to GitHub Pages:
-#   https://antwnakys.github.io/pocket-agent/
+#   https://pocketagent.me (custom domain, set in Settings -> Pages;
+#   a workflow-published site needs no CNAME file)
 #
 # One-time setup on GitHub: Settings -> Pages -> "Build and deployment" ->
 # Source: "GitHub Actions". Then publish with Actions -> Website ->
