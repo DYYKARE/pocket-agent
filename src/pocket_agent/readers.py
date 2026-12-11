@@ -31,7 +31,7 @@ TEXT_EXTENSIONS = {
 # Zip-based formats (and PDF): never checked for "binary" content.
 CONTAINER_EXTENSIONS = {".pdf", ".docx", ".xlsx", ".pptx", ".odt", ".epub"}
 # Files that need some work to get the text out.
-SPECIAL_EXTENSIONS = CONTAINER_EXTENSIONS | {".html", ".htm", ".csv", ".tsv"}
+SPECIAL_EXTENSIONS = CONTAINER_EXTENSIONS | {".html", ".htm", ".csv", ".tsv", ".srt", ".vtt"}
 SUPPORTED_EXTENSIONS = TEXT_EXTENSIONS | SPECIAL_EXTENSIONS
 
 # Refuse to unpack a single zip member bigger than this ("zip bomb" guard).
@@ -54,6 +54,8 @@ def read_file(path: Path, ocr: bool = True) -> Pages:
         return [(None, html_to_markdown(path.read_text(encoding="utf-8", errors="replace")))]
     if suffix in {".csv", ".tsv"}:
         return [(None, table_to_text(path, delimiter="\t" if suffix == ".tsv" else ","))]
+    if suffix in {".srt", ".vtt"}:
+        return [(None, read_subtitles(path))]
     if suffix == ".pdf":
         return read_pdf(path, ocr=ocr)
     if suffix == ".docx":
@@ -231,6 +233,44 @@ def table_to_text(path: Path, delimiter: str = ",", rows_per_paragraph: int = 10
     with open(path, encoding="utf-8", errors="replace", newline="") as f:
         rows = list(csv.reader(f, delimiter=delimiter))
     return rows_to_text(rows, rows_per_paragraph)
+
+
+# ---------------------------------------------------------------------------
+# Subtitles (.srt, .vtt)
+# ---------------------------------------------------------------------------
+
+# "00:01:02,000 --> 00:01:05,000" (.srt) or "01:02.000 --> 01:05.000 align:start" (.vtt).
+_CUE_TIMING = re.compile(r"^(\d+:)?\d{1,2}:\d{2}[.,]\d{3}\s+-->\s")
+# <i>, </b>, <c.yellow>, <v Maria>, <00:01:02.500> and the {\an8} codes of some .srt files.
+_CUE_TAG = re.compile(r"<[^>\n]*>|\{\\[^}\n]*\}")
+# WebVTT blocks that hold no speech.
+_VTT_BLOCKS = ("WEBVTT", "NOTE", "STYLE", "REGION")
+
+
+def read_subtitles(path: Path, cues_per_paragraph: int = 10) -> str:
+    """The spoken text of an .srt or .vtt file, without numbers, timings and tags.
+
+    A subtitle is a fragment of a sentence, so the cues are joined into
+    paragraphs of a few at a time; that gives the chunker and the reader
+    whole sentences instead of one short line per chunk.
+    """
+    text = path.read_text(encoding="utf-8-sig", errors="replace")
+    cues: list[str] = []
+    for block in re.split(r"\n\s*\n", text.replace("\r\n", "\n").replace("\r", "\n")):
+        lines = [line.strip() for line in block.strip().split("\n")]
+        if lines[0].startswith(_VTT_BLOCKS):
+            continue
+        timing = next((i for i, line in enumerate(lines) if _CUE_TIMING.match(line)), None)
+        if timing is not None:
+            # Whatever comes before the timing line is the cue's number or name.
+            lines = lines[timing + 1 :]
+        cue = " ".join(" ".join(_CUE_TAG.sub("", line).split()) for line in lines).strip()
+        # Captions that scroll repeat the previous line; keep it once.
+        if cue and (not cues or cue != cues[-1]):
+            cues.append(cue)
+    return "\n\n".join(
+        " ".join(cues[i : i + cues_per_paragraph]) for i in range(0, len(cues), cues_per_paragraph)
+    )
 
 
 def _member(archive: zipfile.ZipFile, name: str) -> bytes:
