@@ -39,7 +39,7 @@ options = [
     "--copy-metadata=chromadb",
     "--copy-metadata=opentelemetry-sdk",
     "--copy-metadata=opentelemetry-api",
-    "--copy-metadata=pocketagent",
+    "--copy-metadata=pocket-agent-ai",
 ]
 
 if SYSTEM in ("Windows", "Darwin"):

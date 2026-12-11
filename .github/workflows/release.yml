@@ -1,7 +1,7 @@
 # Publishes to PyPI when you push a version tag, e.g.:  git tag v0.2.0 && git push --tags
 #
 # Before the first release (one time):
-#   1. The PyPI name is "pocketagent" (set in pyproject.toml; "pocket-agent" was taken).
+#   1. The PyPI name is "pocket-agent-ai" (set in pyproject.toml; "pocket-agent" was taken).
 #   2. On pypi.org: Your account -> Publishing -> add a "pending publisher" with
 #      this repository, workflow "release.yml" and environment "pypi".
 #   3. On GitHub: Settings -> Environments -> New environment "pypi".
