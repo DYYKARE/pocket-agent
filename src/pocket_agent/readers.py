@@ -93,7 +93,7 @@ _ocr_ready: bool | None = None
 def ocr_available() -> bool:
     """True if pytesseract, pypdfium2 and the tesseract program are installed.
 
-    Install with:  pip install "pocketagent[ocr]"  plus the Tesseract program
+    Install with:  pip install "pocket-agent-ai[ocr]"  plus the Tesseract program
     (e.g. `sudo apt install tesseract-ocr`, `brew install tesseract`).
     """
     global _ocr_ready

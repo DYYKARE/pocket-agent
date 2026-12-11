@@ -2,7 +2,7 @@
 
 ## 0.1.0 (unreleased)
 
-First release, published on PyPI as `pocketagent` (the command is `pocket-agent`).
+First release, published on PyPI as `pocket-agent-ai` (the command is `pocket-agent`).
 
 ### The app
 - `pocket-agent app`: guided setup in the browser. It checks the computer (memory, disk, graphics), recommends a model that fits, shows how to install Ollama for your system and can start it, downloads the models with progress, lets you pick the folder in the system's folder window, and indexes it.
@@ -28,7 +28,7 @@ First release, published on PyPI as `pocketagent` (the command is `pocket-agent`
 
 ### Files
 - PDF, DOCX, XLSX, PPTX, ODT, EPUB, HTML, CSV/TSV, Markdown and other text files.
-- Optional OCR for scanned PDFs: `pip install "pocketagent[ocr]"` plus Tesseract.
+- Optional OCR for scanned PDFs: `pip install "pocket-agent-ai[ocr]"` plus Tesseract.
 - Files without text are reported after indexing.
 
 ### Models

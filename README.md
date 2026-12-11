@@ -136,12 +136,12 @@ pocket-agent eval demo examples/sample-questions.yaml
 
 3. Run `pocket-agent app` for guided setup, or `pocket-agent new` in the terminal. Both download any missing models for you.
 
-Once released on PyPI, step 2 becomes `pip install pocketagent`. The package is called `pocketagent` because `pocket-agent` was taken; the command is still `pocket-agent`.
+Once released on PyPI, step 2 becomes `pip install pocket-agent-ai`. The package is called `pocket-agent-ai` because `pocket-agent` was taken; the command is still `pocket-agent`.
 
 To read scanned PDFs as well, install the OCR extra and the [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) program:
 
 ```bash
-pip install "pocketagent[ocr] @ git+https://github.com/antwnakys/pocket-agent.git"
+pip install "pocket-agent-ai[ocr] @ git+https://github.com/antwnakys/pocket-agent.git"
 ```
 
 Full steps, verification and development setup: [docs/installation.md](docs/installation.md).

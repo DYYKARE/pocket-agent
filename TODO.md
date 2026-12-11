@@ -120,7 +120,7 @@ Reuse its logic where possible instead of starting from scratch.
 - [x] `examples/`: a small sample folder of public-domain docs to try it on
 - [x] Tests: ingest, chunking, sandbox path checks (very important), permission checks, config load/save
 - [ ] Tag `v0.1.0`, create a GitHub release
-- [ ] Publish to PyPI as `pocketagent` ("pocket-agent" was taken): follow the steps at the top of `.github/workflows/release.yml`
+- [ ] Publish to PyPI as `pocket-agent-ai` ("pocket-agent" was taken): follow the steps at the top of `.github/workflows/release.yml`
 - [ ] Post on r/LocalLLaMA and r/ollama
 
 

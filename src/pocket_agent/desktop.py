@@ -6,7 +6,7 @@ packaged app (built by .github/workflows/app.yml).
 What it does:
 1. Starts the app's web server on this computer (127.0.0.1) in a thread.
 2. Shows it in a real window if pywebview is installed
-   (`pip install "pocketagent[desktop]"`), otherwise opens your browser.
+   (`pip install "pocket-agent-ai[desktop]"`), otherwise opens your browser.
 3. Stops the server when you close the window.
 
 Two extra modes, used by the packaged app:

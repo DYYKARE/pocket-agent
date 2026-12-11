@@ -43,7 +43,7 @@ pocket-agent app
 To get its own window instead of a browser tab, install the `desktop` extra ([pywebview](https://pywebview.flowrl.com/); on Linux it also needs GTK or Qt) and start `pocket-agent-app`:
 
 ```bash
-pip install "pocketagent[desktop] @ git+https://github.com/antwnakys/pocket-agent.git"
+pip install "pocket-agent-ai[desktop] @ git+https://github.com/antwnakys/pocket-agent.git"
 ```
 
 ```bash
@@ -66,7 +66,7 @@ The app is in `dist/`. Check it with `dist/pocket-agent/pocket-agent --self-test
 
 ## Install for use
 
-The package is not on PyPI yet. When it is, its name will be `pocketagent` (`pip install pocketagent`); the command it installs is still `pocket-agent`.
+The package is not on PyPI yet. When it is, its name will be `pocket-agent-ai` (`pip install pocket-agent-ai`); the command it installs is still `pocket-agent`.
 
 1. Install and start Ollama from [ollama.com](https://ollama.com).
 2. Install `pocket-agent`:
@@ -84,7 +84,7 @@ The package is not on PyPI yet. When it is, its name will be `pocketagent` (`pip
 To read scanned PDFs, also install [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) and the `ocr` extra (`pytesseract`, `pypdfium2`):
 
 ```bash
-pip install "pocketagent[ocr] @ git+https://github.com/antwnakys/pocket-agent.git"
+pip install "pocket-agent-ai[ocr] @ git+https://github.com/antwnakys/pocket-agent.git"
 ```
 
 To pull models yourself instead:
@@ -169,7 +169,7 @@ The answer should cite `team-notes.txt`.
 ## Uninstall
 
 ```bash
-pip uninstall pocketagent
+pip uninstall pocket-agent-ai
 ```
 
 Agent data is not removed by `pip`. Delete agents with `pocket-agent delete <name>`, or remove the `POCKET_AGENT_HOME` directory.
