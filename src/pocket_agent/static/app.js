@@ -697,4 +697,27 @@ async function showSystem() {
        el("button", {className: "secondary", onclick: () => startSetup(true)}, "Run setup again")))));
 }
 
+// ---------------------------------------------------------------------------
+// Keyboard shortcuts
+// ---------------------------------------------------------------------------
+
+// Esc closes the open dialog; Ctrl+K (Cmd+K on a Mac) moves to the question box.
+// Every other key is left alone, so typing works as before.
+document.addEventListener("keydown", (e) => {
+  if (e.isComposing) return;
+  const overlays = document.querySelectorAll(".overlay");
+  if (e.key === "Escape") {
+    if (overlays.length) { e.preventDefault(); overlays[overlays.length - 1].remove(); }
+    return;
+  }
+  const wantsQuestionBox = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey
+    && e.key.toLowerCase() === "k";
+  const questionBox = document.querySelector(".composer textarea");
+  // Without a chat on screen, or behind a dialog, the browser keeps its own Ctrl+K.
+  if (wantsQuestionBox && questionBox && !overlays.length) {
+    e.preventDefault();
+    questionBox.focus();
+  }
+});
+
 boot();
