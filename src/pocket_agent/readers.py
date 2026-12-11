@@ -15,6 +15,8 @@ HTML; they are read with Python's standard library (no extra packages).
 from __future__ import annotations
 
 import csv
+import email
+import email.policy
 import io
 import json
 import posixpath
@@ -33,7 +35,7 @@ TEXT_EXTENSIONS = {
 CONTAINER_EXTENSIONS = {".pdf", ".docx", ".xlsx", ".pptx", ".odt", ".epub"}
 # Files that need some work to get the text out.
 SPECIAL_EXTENSIONS = CONTAINER_EXTENSIONS | {
-    ".html", ".htm", ".csv", ".tsv", ".srt", ".vtt", ".ipynb",
+    ".html", ".htm", ".csv", ".tsv", ".srt", ".vtt", ".ipynb", ".eml",
 }  # fmt: skip
 SUPPORTED_EXTENSIONS = TEXT_EXTENSIONS | SPECIAL_EXTENSIONS
 
@@ -61,6 +63,8 @@ def read_file(path: Path, ocr: bool = True) -> Pages:
         return [(None, read_subtitles(path))]
     if suffix == ".ipynb":
         return [(None, read_ipynb(path))]
+    if suffix == ".eml":
+        return [(None, read_eml(path))]
     if suffix == ".pdf":
         return read_pdf(path, ocr=ocr)
     if suffix == ".docx":
@@ -238,6 +242,37 @@ def table_to_text(path: Path, delimiter: str = ",", rows_per_paragraph: int = 10
     with open(path, encoding="utf-8", errors="replace", newline="") as f:
         rows = list(csv.reader(f, delimiter=delimiter))
     return rows_to_text(rows, rows_per_paragraph)
+
+
+# ---------------------------------------------------------------------------
+# Saved emails (.eml)
+# ---------------------------------------------------------------------------
+
+
+def read_eml(path: Path) -> str:
+    """A saved email: who it is from and to, the date and subject, then the message.
+
+    The plain-text part is used when there is one, otherwise the HTML part is
+    turned into markdown. Attachments are skipped.
+    """
+    with open(path, "rb") as f:
+        message = email.message_from_binary_file(f, policy=email.policy.default)
+    lines = [
+        f"{name}: {' '.join(str(message[name]).split())}"
+        for name in ("From", "To", "Date", "Subject")
+        if message[name]
+    ]
+    part = message.get_body(preferencelist=("plain", "html"))
+    body = ""
+    if part is not None:
+        try:
+            body = part.get_content()
+        except (LookupError, ValueError):
+            # An unknown or wrong charset: read the bytes as well as they go.
+            body = (part.get_payload(decode=True) or b"").decode("utf-8", errors="replace")
+        if part.get_content_type() == "text/html":
+            body = html_to_markdown(body)
+    return "\n".join(lines) + "\n\n" + body.replace("\r\n", "\n").strip()
 
 
 # ---------------------------------------------------------------------------

@@ -205,6 +205,7 @@ Nothing is re-embedded. The zip holds the settings and the search index but not 
 | `.csv`, `.tsv` | Every value is labelled with its column name |
 | `.srt`, `.vtt` | Subtitles: only the spoken text is kept, without cue numbers, timings and tags |
 | `.ipynb` | Jupyter notebooks: markdown cells as they are, code cells as code blocks; outputs are skipped |
+| `.eml` | Saved emails: From, To, Date and Subject, then the message; attachments are skipped |
 | `.md`, `.markdown`, `.txt`, `.text`, `.rst`, `.org`, `.log`, `.tex`, `.json`, `.yaml`, `.yml`, `.xml`, `.ini`, `.toml` | Read as text; markdown headings become sections |
 
 These are skipped: hidden files and folders, other extensions, files over `max_file_mb`, text files with NUL bytes, and symlinks pointing outside the folder. Files that give no text at all are listed after indexing as `No text found in <file>`.
