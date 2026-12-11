@@ -119,6 +119,7 @@ def test_srt_keeps_only_the_spoken_text(tmp_path):
         "pump <b>maintenance</b>.\r\n\r\n"
         "3\r\n00:00:08,500 --> 00:00:10,000\r\n2024 was a busy year.\r\n",
         encoding="utf-8",
+        newline="",  # write the \r\n as given; text mode on Windows would make it \r\r\n
     )
     [(page, text)] = readers.read_file(path)
     assert page is None
