@@ -3,6 +3,7 @@
 ```text
 pocket-agent/
 ├── .github/
+│   ├── FUNDING.yml              # the Sponsor button (Ko-fi)
 │   ├── ISSUE_TEMPLATE/          # bug report and feature idea forms
 │   └── workflows/
 │       ├── app.yml              # double-click apps (PyInstaller) for Windows/macOS/Linux

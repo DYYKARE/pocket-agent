@@ -6,9 +6,14 @@ Thanks for wanting to help! Bug reports, ideas, docs fixes and code are all welc
 
 Open an [issue](https://github.com/antwnakys/pocket-agent/issues/new/choose) and pick **Bug report** or **Feature idea**. For a bug, the output of `pocket-agent doctor` helps a lot.
 
+Just have a question, or want to show what you use it for? Post in [Discussions](https://github.com/antwnakys/pocket-agent/discussions) instead.
+
 ## Want to write code?
 
 Issues labelled [**good first issue**](https://github.com/antwnakys/pocket-agent/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are small and self-contained. Leave a comment saying you're taking one, so two people don't do the same work.
+
+- **One issue at a time.** Claim one, and wait until its pull request is merged or closed before claiming the next, so there is something left for other newcomers.
+- **AI-assisted contributions are welcome**, as long as you say so in the pull request and have reviewed the change yourself. You should be able to answer questions about it.
 
 ### Set up
 
