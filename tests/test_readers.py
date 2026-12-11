@@ -113,6 +113,59 @@ def test_ocr_is_skipped_when_not_installed_or_turned_off(tmp_path, monkeypatch):
     assert readers.read_file(path, ocr=False) == [(1, "")]
 
 
+def write_rtf(path, rtf):
+    path.write_bytes(rtf.encode("latin-1"))
+    return path
+
+
+def test_rtf_keeps_the_text_and_drops_the_formatting(tmp_path):
+    # The shape TextEdit saves: tables of fonts and colours first, a backslash at each line end.
+    path = write_rtf(
+        tmp_path / "manual.rtf",
+        "{\\rtf1\\ansi\\ansicpg1252\\cocoartf2822\n"
+        "{\\fonttbl\\f0\\fswiss\\fcharset0 Helvetica;\\f1\\fswiss\\fcharset0 Helvetica-Bold;}\n"
+        "{\\colortbl;\\red255\\green255\\blue255;}\n"
+        "{\\*\\expandedcolortbl;;}\n"
+        "\\pard\\tx566\\pardirnatural\\partightenfactor0\n\n"
+        "\\f0\\fs24 \\cf0 Caf\\'e9 manual\\\n\\\n"
+        "The \n\\f1\\b pump\n\\f0\\b0  runs at 3\\~bar \\{sealed\\}.}",
+    )
+    [(page, text)] = readers.read_file(path)
+    assert page is None
+    assert text == "Café manual\n\nThe pump runs at 3 bar {sealed}."
+
+
+def test_rtf_paragraphs_tabs_and_unicode_escapes(tmp_path):
+    # The shape WordPad saves: \par ends a paragraph, \uN? carries the character.
+    path = write_rtf(
+        tmp_path / "notes.rtf",
+        "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fnil\\fcharset0 Calibri;}}\r\n"
+        "{\\*\\generator Riched20 10.0}\\viewkind4\\uc1 \r\n"
+        "\\pard\\f0\\fs22 Na\\'efve caf\\'e9\\par\r\n"
+        "Costs \\u8364?10, \\b bold\\b0  text\\par\r\n"
+        "A\\tab B \\emdash  \\uc0\\u55357 \\u56832  end\\par\r\n}\r\n",
+    )
+    assert readers.read_rtf(path) == "Naïve café\nCosts €10, bold text\nA\tB — 😀 end"
+
+
+def test_rtf_other_code_pages_and_groups_that_are_not_text(tmp_path):
+    cyrillic = write_rtf(
+        tmp_path / "ru.rtf", "{\\rtf1\\ansi\\ansicpg1251 \\'cf\\'f0\\'e8\\'e2\\'e5\\'f2\\par ok}"
+    )
+    assert readers.read_rtf(cyrillic) == "Привет\nok"
+    hidden = write_rtf(
+        tmp_path / "hidden.rtf",
+        "{\\rtf1\\ansi{\\info{\\title Secret title}{\\author Bob}}{\\stylesheet{\\s0 Normal;}}"
+        "{\\header Page head}Body text{\\pict\\wmetafile8 0102030405}\\par end}",
+    )
+    assert readers.read_rtf(hidden) == "Body text\nend"
+
+
+def test_rtf_files_are_indexed(config, docs):
+    write_rtf(docs / "pump.rtf", "{\\rtf1\\ansi Pump pressure is 3 bar.\\par}")
+    assert "pump.rtf" in ingest.ingest(config, embed_fn=fake_embed).added
+
+
 def test_eml_starts_with_the_headers_then_the_plain_text(tmp_path):
     message = EmailMessage()
     message["From"] = "Maria Souza <maria@example.com>"
