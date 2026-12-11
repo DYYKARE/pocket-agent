@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Question or need help?
+    url: https://github.com/antwnakys/pocket-agent/discussions
+    about: Ask in Discussions (Q&A). Use an issue only for bugs and feature ideas.
   - name: Website and downloads
     url: https://pocketagent.me
     about: Download the app and read how it works.
