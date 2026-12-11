@@ -13,7 +13,8 @@
 <p align="center">
   <a href="https://pocketagent.me/download.html"><strong>Download the app</strong></a> ·
   <a href="https://pocketagent.me">Website</a> ·
-  <a href="docs/usage.md">How to use it</a>
+  <a href="docs/usage.md">How to use it</a> ·
+  <a href="https://github.com/antwnakys/pocket-agent/discussions">Questions</a>
 </p>
 
 <p align="center">
@@ -31,7 +32,7 @@
 - **Easy to set up:** the app checks your computer, picks a model that fits, helps you install Ollama and downloads everything.
 - **Reads your files:** PDF (including scanned, with OCR), Word, Excel, PowerPoint, OpenDocument, EPUB, Jupyter notebooks, subtitles (SRT, VTT), Markdown, HTML, CSV and plain text.
 
-If you find it useful, a ⭐ helps other people find it.
+If you find it useful, a ⭐ helps other people find it. Questions and ideas are welcome in [Discussions](https://github.com/antwnakys/pocket-agent/discussions).
 
 ## 📚 Documentation
 | | |
