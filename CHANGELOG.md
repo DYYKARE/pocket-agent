@@ -13,7 +13,7 @@ First release, published on PyPI as `pocket-agent-ai` (the command is `pocket-ag
 ### Agents
 - `pocket-agent new`: a wizard, or fully from options with `--yes`. It downloads missing Ollama models.
 - Templates: `qa`, `notes`, `manual`, `clinic`, or your own instructions.
-- `chat` (live markdown, `/sources`, `/reset`, `/update`), `ask` (plain text when piped), `web` (local browser UI).
+- `chat` (live markdown, `/sources`, `/reset`, `/update`), `ask` (plain text when piped, `--json` for scripts), `web` (local browser UI).
 - `update` with `--watch`; `chat` and `ask --update` notice changed files.
 - `export` / `import` to move an agent, with its index, to another computer.
 - `eval` to score retrieval (hit rate, MRR, not-found) against questions with known answers.

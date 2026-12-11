@@ -12,7 +12,7 @@ from rich.table import Table
 
 from . import __version__, llm
 from . import config as cfg
-from .ingest import indexed_files, scan_changes
+from .ingest import indexed_files, ingest, scan_changes
 from .ui import (
     AnswerPrinter,
     console,
@@ -160,10 +160,16 @@ def ask(
     update_first: bool = typer.Option(
         False, "--update", "-u", help="Re-read changed files before answering."
     ),
+    json_output: bool = typer.Option(
+        False, "--json", help="Print the answer and its sources as JSON."
+    ),
 ) -> None:
     """Ask one question and print the answer (good for scripts)."""
     config = load_or_exit(name)
     agent = make_agent(config)
+    if json_output:
+        ask_as_json(config, agent, question, update_first)
+        return
     if update_first:
         ingest_with_progress(config)
         agent.refresh()
@@ -179,6 +185,44 @@ def ask(
         agent.guard.confirm_fn = printer.confirm
         answer = agent.ask(question, on_token=printer.on_token, on_tool=printer.on_tool)
     print_sources(answer.sources)
+
+
+def ask_as_json(config: cfg.AgentConfig, agent, question: str, update_first: bool) -> None:
+    """`ask --json`: nothing but the JSON goes to standard output."""
+    import json
+
+    if update_first:
+        ingest(config)  # no progress bar: it would mix into the JSON
+        agent.refresh()
+    elif scan_changes(config):
+        typer.echo(
+            "Some files changed since the last update. "
+            f"Use --update, or run: pocket-agent update {config.name}",
+            err=True,
+        )
+    # A script can't answer "Allow?", and the question would mix into the JSON.
+    agent.guard.confirm_fn = lambda question: False
+    answer = agent.ask(question)
+    data = {"question": question, "answer": answer.text, "sources": source_details(answer)}
+    print(json.dumps(data, indent=2, ensure_ascii=False))
+
+
+def source_details(answer) -> list[dict]:
+    """The answer's sources in citation order (the first one is [1]), as file, page and section."""
+    by_label = {}
+    for chunk in answer.chunks:
+        by_label.setdefault(chunk.label, chunk)
+    details = []
+    for label in answer.sources:
+        chunk = by_label.get(label)
+        if chunk is None:
+            # A file the agent opened with a tool: the label is its path.
+            details.append({"file": label, "page": None, "section": None})
+        else:
+            details.append(
+                {"file": chunk.source, "page": chunk.page or None, "section": chunk.section or None}
+            )
+    return details
 
 
 @app.command()
