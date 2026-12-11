@@ -482,6 +482,35 @@ async function stepIndex(request) {
 
 const conversations = {};  // agent name -> list of message elements (kept while the app is open)
 
+// A small "Copy" under a finished answer: copies the answer as it was written
+// (markdown and [1] citations included) and says "Copied" for a second.
+function copyButton(text) {
+  const button = el("button", {type: "button", className: "copy-answer", onclick: async () => {
+    let copied = true;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      copied = copyWithSelection(text);  // no clipboard access, e.g. in an embedded window
+    }
+    button.textContent = copied ? "Copied" : "Couldn't copy";
+    clearTimeout(button.timer);
+    button.timer = setTimeout(() => { button.textContent = "Copy"; }, 1000);
+  }}, "Copy");
+  return button;
+}
+
+function copyWithSelection(text) {
+  const box = el("textarea", {value: text, readOnly: true, ariaHidden: "true"});
+  box.style.position = "fixed";
+  box.style.opacity = "0";
+  document.body.appendChild(box);
+  box.select();
+  let copied = false;
+  try { copied = document.execCommand("copy"); } catch { copied = false; }
+  box.remove();
+  return copied;
+}
+
 function openChat(name) {
   app.current = name;
   refreshAgents();
@@ -525,6 +554,7 @@ function openChat(name) {
           history.splice(history.indexOf(answer), 0, tool);
         } else if (e.type === "done") {
           answer.appendChild(sourcesList(e.sources, e.passages || []));
+          if (text.trim()) answer.appendChild(copyButton(text));
         }
         answer.scrollIntoView({block: "end"});
       });
