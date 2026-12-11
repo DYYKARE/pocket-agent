@@ -5,6 +5,7 @@ programs' libraries (openpyxl, python-pptx, odfpy, ebooklib), so these tests
 check that our small standard-library readers understand real files.
 """
 
+import json
 import zipfile
 from pathlib import Path
 
@@ -109,6 +110,62 @@ def test_ocr_is_skipped_when_not_installed_or_turned_off(tmp_path, monkeypatch):
     assert readers.read_file(path) == [(1, "")]
     monkeypatch.setattr(readers, "ocr_available", lambda: True)
     assert readers.read_file(path, ocr=False) == [(1, "")]
+
+
+def write_notebook(path, cells, **top):
+    path.write_text(json.dumps({"nbformat": 4, "cells": cells, **top}), encoding="utf-8")
+
+
+def test_ipynb_keeps_markdown_and_fences_code_without_outputs(tmp_path):
+    path = tmp_path / "analysis.ipynb"
+    write_notebook(
+        path,
+        [
+            {"cell_type": "markdown", "source": ["# Pump analysis\n", "\n", "Pressure by hour."]},
+            {
+                "cell_type": "code",
+                "source": ["import pandas as pd\n", "df = pd.read_csv('pumps.csv')"],
+                "outputs": [{"data": {"image/png": "iVBORw0KGgoAAAANSUhEUg"}, "text": ["SECRET"]}],
+            },
+            {"cell_type": "code", "source": "   \n", "outputs": []},
+            {"cell_type": "markdown", "source": "The peak is at **3 bar**."},
+        ],
+        metadata={"kernelspec": {"language": "python", "name": "python3"}},
+    )
+    [(page, text)] = readers.read_file(path)
+    assert page is None
+    assert text == (
+        "# Pump analysis\n\nPressure by hour.\n\n"
+        "```python\nimport pandas as pd\ndf = pd.read_csv('pumps.csv')\n```\n\n"
+        "The peak is at **3 bar**."
+    )
+    assert "iVBORw0KGgo" not in text and "SECRET" not in text
+
+
+def test_ipynb_code_with_backticks_and_no_language_stays_one_block(tmp_path):
+    path = tmp_path / "docs.ipynb"
+    write_notebook(path, [{"cell_type": "code", "source": 'print("""```not a fence```""")'}])
+    assert readers.read_ipynb(path) == '````\nprint("""```not a fence```""")\n````'
+
+
+def test_ipynb_in_the_old_worksheet_format(tmp_path):
+    path = tmp_path / "old.ipynb"
+    cells = [
+        {"cell_type": "heading", "level": 2, "source": ["Results"]},
+        {"cell_type": "code", "language": "python", "input": ["x = 1"]},
+    ]
+    path.write_text(json.dumps({"nbformat": 3, "worksheets": [{"cells": cells}]}), encoding="utf-8")
+    assert readers.read_ipynb(path) == "## Results\n\n```\nx = 1\n```"
+
+
+def test_notebooks_are_indexed_and_a_broken_one_is_reported(config, docs):
+    write_notebook(
+        docs / "notes.ipynb", [{"cell_type": "markdown", "source": "Pump pressure 3 bar"}]
+    )
+    (docs / "broken.ipynb").write_text("{not json", encoding="utf-8")
+    result = ingest.ingest(config, embed_fn=fake_embed)
+    assert "notes.ipynb" in result.added
+    assert "broken.ipynb" in result.failed
 
 
 def test_srt_keeps_only_the_spoken_text(tmp_path):
