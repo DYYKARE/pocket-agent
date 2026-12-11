@@ -178,6 +178,51 @@ def test_list_json(fake_ollama, docs):
     assert "broken config" in runner.invoke(app, ["list"]).output
 
 
+def test_ask_json(fake_ollama, docs, monkeypatch):
+    (docs / "handbook.md").write_text("# Handbook\n\n## Travel\n\nThe capital of France is Paris.")
+    runner.invoke(app, ["new"], input=wizard_input("notes", docs))
+
+    result = runner.invoke(app, ["ask", "notes", "What is the capital of France?", "--json"])
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert data["question"] == "What is the capital of France?"
+    assert data["answer"] == "Paris!"
+    assert {"file": "handbook.md", "page": None, "section": "Handbook › Travel"} in data["sources"]
+    assert all(set(source) == {"file", "page", "section"} for source in data["sources"])
+
+    # A changed file is reported on stderr, so standard output is still only JSON.
+    (docs / "new.md").write_text("A brand new note")
+    result = runner.invoke(app, ["ask", "notes", "What is the capital of France?", "--json"])
+    assert "Some files changed" in result.stderr
+    assert json.loads(result.stdout)["answer"] == "Paris!"
+
+    # --update re-reads the folder without printing a progress bar.
+    result = runner.invoke(app, ["ask", "notes", "What is new?", "--json", "--update"])
+    assert result.exit_code == 0, result.output
+    assert "new.md" in [source["file"] for source in json.loads(result.stdout)["sources"]]
+    assert result.stderr == ""
+
+
+def test_source_details_follow_the_citation_order():
+    from pocket_agent.agent import Answer, Chunk
+    from pocket_agent.cli import source_details
+
+    answer = Answer(
+        text="…",
+        sources=["manual.pdf, page 3", "notes.md › Pumps", "extra.txt"],
+        chunks=[
+            Chunk("a", "manual.pdf", page=3),
+            Chunk("b", "notes.md", section="Pumps"),
+            Chunk("c", "manual.pdf", page=3),
+        ],
+    )
+    assert source_details(answer) == [
+        {"file": "manual.pdf", "page": 3, "section": None},
+        {"file": "notes.md", "page": None, "section": "Pumps"},
+        {"file": "extra.txt", "page": None, "section": None},  # opened with a tool
+    ]
+
+
 def test_list_ask_update_delete(fake_ollama, docs):
     runner.invoke(app, ["new"], input=wizard_input("notes", docs))
 

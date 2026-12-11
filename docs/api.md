@@ -120,7 +120,7 @@ Starts an interactive session. In a terminal, it offers to download missing mode
 ### `ask`
 
 ```text
-pocket-agent ask NAME QUESTION [--update]
+pocket-agent ask NAME QUESTION [--update] [--json]
 ```
 
 Prints one answer followed by the numbered sources. When stdout isn't a terminal, the answer is plain text.
@@ -128,11 +128,24 @@ Prints one answer followed by the numbered sources. When stdout isn't a terminal
 | Option | Default | Description |
 |---|---|---|
 | `--update`, `-u` | off | Re-index changed files before answering; without it, a notice is printed when files changed |
+| `--json` | off | Print the question, the answer and its sources as JSON, without streaming |
 
 **Exit codes:** `0` whenever an answer is printed, including `I couldn't find this in your files.`. `1` if Ollama or a model is unavailable.
 
 ```bash
 pocket-agent ask manuals "What does error E-17 mean?" --update > answer.txt
+```
+
+With `--json`, standard output holds only the JSON. The sources are in citation order, so the first one is `[1]` in the answer; `page` and `section` are `null` when the file has none. The notice about changed files goes to standard error, `--update` shows no progress bar, and an agent that asks before changing a file is refused, as in any script.
+
+```json
+{
+  "question": "What does error E-17 mean?",
+  "answer": "E-17 means the filter is blocked [1].",
+  "sources": [
+    {"file": "manual.pdf", "page": 12, "section": "Troubleshooting"}
+  ]
+}
 ```
 
 ---
