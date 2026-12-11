@@ -99,6 +99,9 @@ ol.plain { padding-left: 1.3rem; }
 .msg.thinking { color: var(--muted); font-style: italic; }
 .msg.tool { color: var(--muted); font-size: .85rem; padding: 0 .9rem; border: 0; background: none; }
 .msg.error { color: var(--bad); }
+.copy-answer { display: block; margin-top: .5rem; padding: .1rem 0; background: none; border: 0;
+               color: var(--muted); font-size: .8rem; opacity: .7; }
+.copy-answer:hover, .copy-answer:focus-visible { color: var(--text); opacity: 1; }
 .sources { margin-top: .6rem; font-size: .85rem; color: var(--muted); }
 .sources details { margin: .15rem 0; }
 .sources summary { cursor: pointer; }
