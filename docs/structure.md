@@ -3,6 +3,7 @@
 ```text
 pocket-agent/
 ├── .github/
+│   ├── ISSUE_TEMPLATE/          # bug report and feature idea forms
 │   └── workflows/
 │       ├── app.yml              # double-click apps (PyInstaller) for Windows/macOS/Linux
 │       ├── pages.yml            # publishes site/ to GitHub Pages
@@ -57,6 +58,7 @@ pocket-agent/
 │   └── test_*.py                # one file per module area
 ├── .gitignore
 ├── CHANGELOG.md
+├── CONTRIBUTING.md              # how to set up, test and send a pull request
 ├── demo.tape                    # VHS script that records docs/demo.gif
 ├── LICENSE                      # MIT
 ├── pyproject.toml               # metadata, dependencies, entry point, ruff/pytest config
