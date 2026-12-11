@@ -161,6 +161,21 @@ def test_rtf_other_code_pages_and_groups_that_are_not_text(tmp_path):
     assert readers.read_rtf(hidden) == "Body text\nend"
 
 
+def test_rtf_hex_braces_negative_unicode_and_unknown_code_pages(tmp_path):
+    def read(name, rtf):
+        return readers.read_rtf(write_rtf(tmp_path / name, rtf))
+
+    # A brace or backslash written as \'7b is text, not structure.
+    assert read("hex.rtf", "{\\rtf1\\ansi Open \\'7b brace \\'7d and \\'5c done}") == (
+        "Open { brace } and \\ done"
+    )
+    # Code points above 32767 are written as negative numbers.
+    assert read("negative.rtf", "{\\rtf1\\ansi Bullet \\u-3913? item}") == "Bullet  item"
+    assert read("greek.rtf", "{\\rtf1\\ansi\\ansicpg1253 \\'e3\\'e5\\'e9\\'e1}") == "γεια"
+    # A code page Python doesn't know falls back to cp1252.
+    assert read("unknown.rtf", "{\\rtf1\\ansi\\ansicpg99999 caf\\'e9}") == "café"
+
+
 def test_rtf_files_are_indexed(config, docs):
     write_rtf(docs / "pump.rtf", "{\\rtf1\\ansi Pump pressure is 3 bar.\\par}")
     assert "pump.rtf" in ingest.ingest(config, embed_fn=fake_embed).added
