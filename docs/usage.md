@@ -19,8 +19,10 @@ Or open the double-click app ([installation.md](installation.md#the-desktop-app)
 After that the app opens on the chat. The sidebar lists every agent; **+ New agent** runs steps 4–5 again, **This computer** shows the hardware check and Ollama status. In a chat:
 
 - Answers stream in with numbered sources; click a source to see the passage the model read.
+- **Copy** under a finished answer copies its text to the clipboard.
 - **New topic** forgets the conversation, **Update** reads new and changed files.
 - **Settings** changes the model, purpose, instructions, tools, permission, search options and temperature, and deletes the agent (type its name to confirm; your files are not touched).
+- **Keyboard:** `Ctrl+K` (`Cmd+K` on a Mac) puts the cursor in the question box from anywhere in a chat, and `Esc` closes Settings.
 
 Tools that change files (`append_to_file`) are always refused in the app, as in `web`, because it can't ask you first. Use `chat` for those.
 

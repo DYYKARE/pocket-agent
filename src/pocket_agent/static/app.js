@@ -130,9 +130,18 @@ async function refreshAgents() {
       type: "button",
       className: "agent-item" + (agent.name === app.current ? " active" : ""),
       onclick: () => openChat(agent.name),
-    }, agent.name, el("small", {}, agent.broken ? "broken settings" : agent.folder || "")));
+    }, agent.name, agent.broken ? el("small", {}, "broken settings") : agentDetails(agent)));
   }
   return app.agents;
+}
+
+// "~/Documents/manuals · 12 files": a long folder is cut short, the count always shows.
+function agentDetails(agent) {
+  const count = typeof agent.files === "number"
+    ? `${agent.files} ${agent.files === 1 ? "file" : "files"}` : "";
+  return el("small", {className: "agent-details", title: agent.folder || ""},
+    el("span", {className: "agent-folder"}, agent.folder || ""),
+    count && el("span", {className: "agent-files"}, (agent.folder ? " · " : "") + count));
 }
 
 document.getElementById("new-agent").addEventListener("click", () => startSetup(false));
@@ -482,6 +491,35 @@ async function stepIndex(request) {
 
 const conversations = {};  // agent name -> list of message elements (kept while the app is open)
 
+// A small "Copy" under a finished answer: copies the answer as it was written
+// (markdown and [1] citations included) and says "Copied" for a second.
+function copyButton(text) {
+  const button = el("button", {type: "button", className: "copy-answer", onclick: async () => {
+    let copied = true;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      copied = copyWithSelection(text);  // no clipboard access, e.g. in an embedded window
+    }
+    button.textContent = copied ? "Copied" : "Couldn't copy";
+    clearTimeout(button.timer);
+    button.timer = setTimeout(() => { button.textContent = "Copy"; }, 1000);
+  }}, "Copy");
+  return button;
+}
+
+function copyWithSelection(text) {
+  const box = el("textarea", {value: text, readOnly: true, ariaHidden: "true"});
+  box.style.position = "fixed";
+  box.style.opacity = "0";
+  document.body.appendChild(box);
+  box.select();
+  let copied = false;
+  try { copied = document.execCommand("copy"); } catch { copied = false; }
+  box.remove();
+  return copied;
+}
+
 function openChat(name) {
   app.current = name;
   refreshAgents();
@@ -525,6 +563,7 @@ function openChat(name) {
           history.splice(history.indexOf(answer), 0, tool);
         } else if (e.type === "done") {
           answer.appendChild(sourcesList(e.sources, e.passages || []));
+          if (text.trim()) answer.appendChild(copyButton(text));
         }
         answer.scrollIntoView({block: "end"});
       });
@@ -696,5 +735,28 @@ async function showSystem() {
     el("div", {className: "actions"},
        el("button", {className: "secondary", onclick: () => startSetup(true)}, "Run setup again")))));
 }
+
+// ---------------------------------------------------------------------------
+// Keyboard shortcuts
+// ---------------------------------------------------------------------------
+
+// Esc closes the open dialog; Ctrl+K (Cmd+K on a Mac) moves to the question box.
+// Every other key is left alone, so typing works as before.
+document.addEventListener("keydown", (e) => {
+  if (e.isComposing) return;
+  const overlays = document.querySelectorAll(".overlay");
+  if (e.key === "Escape") {
+    if (overlays.length) { e.preventDefault(); overlays[overlays.length - 1].remove(); }
+    return;
+  }
+  const wantsQuestionBox = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey
+    && e.key.toLowerCase() === "k";
+  const questionBox = document.querySelector(".composer textarea");
+  // Without a chat on screen, or behind a dialog, the browser keeps its own Ctrl+K.
+  if (wantsQuestionBox && questionBox && !overlays.length) {
+    e.preventDefault();
+    questionBox.focus();
+  }
+});
 
 boot();
