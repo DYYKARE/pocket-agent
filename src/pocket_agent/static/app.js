@@ -130,9 +130,18 @@ async function refreshAgents() {
       type: "button",
       className: "agent-item" + (agent.name === app.current ? " active" : ""),
       onclick: () => openChat(agent.name),
-    }, agent.name, el("small", {}, agent.broken ? "broken settings" : agent.folder || "")));
+    }, agent.name, agent.broken ? el("small", {}, "broken settings") : agentDetails(agent)));
   }
   return app.agents;
+}
+
+// "~/Documents/manuals · 12 files": a long folder is cut short, the count always shows.
+function agentDetails(agent) {
+  const count = typeof agent.files === "number"
+    ? `${agent.files} ${agent.files === 1 ? "file" : "files"}` : "";
+  return el("small", {className: "agent-details", title: agent.folder || ""},
+    el("span", {className: "agent-folder"}, agent.folder || ""),
+    count && el("span", {className: "agent-files"}, (agent.folder ? " · " : "") + count));
 }
 
 document.getElementById("new-agent").addEventListener("click", () => startSetup(false));

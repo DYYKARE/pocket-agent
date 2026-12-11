@@ -27,6 +27,9 @@ body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: v
 .agent-item.active { background: var(--soft); font-weight: 600; }
 .agent-item small { display: block; color: var(--muted); font-weight: 400; overflow: hidden;
                     text-overflow: ellipsis; white-space: nowrap; }
+.agent-item small.agent-details { display: flex; }
+.agent-folder { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.agent-files { flex: none; white-space: pre; }
 #main { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
 .center { margin: auto; }
 .muted { color: var(--muted); }
