@@ -10,6 +10,9 @@ Open an [issue](https://github.com/antwnakys/pocket-agent/issues/new/choose) and
 
 Issues labelled [**good first issue**](https://github.com/antwnakys/pocket-agent/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are small and self-contained. Leave a comment saying you're taking one, so two people don't do the same work.
 
+- **One issue at a time.** Claim one, and wait until its pull request is merged or closed before claiming the next, so there is something left for other newcomers.
+- **AI-assisted contributions are welcome**, as long as you say so in the pull request and have reviewed the change yourself. You should be able to answer questions about it.
+
 ### Set up
 
 You need Python 3.10 or newer. Ollama is **not** needed to run the tests.
