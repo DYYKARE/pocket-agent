@@ -35,7 +35,7 @@ TEXT_EXTENSIONS = {
 CONTAINER_EXTENSIONS = {".pdf", ".docx", ".xlsx", ".pptx", ".odt", ".epub"}
 # Files that need some work to get the text out.
 SPECIAL_EXTENSIONS = CONTAINER_EXTENSIONS | {
-    ".html", ".htm", ".csv", ".tsv", ".srt", ".vtt", ".ipynb", ".eml",
+    ".html", ".htm", ".csv", ".tsv", ".srt", ".vtt", ".ipynb", ".eml", ".rtf",
 }  # fmt: skip
 SUPPORTED_EXTENSIONS = TEXT_EXTENSIONS | SPECIAL_EXTENSIONS
 
@@ -65,6 +65,8 @@ def read_file(path: Path, ocr: bool = True) -> Pages:
         return [(None, read_ipynb(path))]
     if suffix == ".eml":
         return [(None, read_eml(path))]
+    if suffix == ".rtf":
+        return [(None, read_rtf(path))]
     if suffix == ".pdf":
         return read_pdf(path, ocr=ocr)
     if suffix == ".docx":
@@ -242,6 +244,108 @@ def table_to_text(path: Path, delimiter: str = ",", rows_per_paragraph: int = 10
     with open(path, encoding="utf-8", errors="replace", newline="") as f:
         rows = list(csv.reader(f, delimiter=delimiter))
     return rows_to_text(rows, rows_per_paragraph)
+
+
+# ---------------------------------------------------------------------------
+# Rich Text Format (.rtf)
+# ---------------------------------------------------------------------------
+
+# One RTF token: \'e9, a control word such as \par or \u8364 (with its optional
+# number and the one space that ends it), a control symbol such as \{, a brace,
+# or a run of plain text.
+_RTF_TOKEN = re.compile(
+    r"\\'([0-9a-fA-F]{2})|\\([a-zA-Z]+)(-?\d+)? ?|\\([^a-zA-Z])|([{}])|([^\\{}]+)", re.DOTALL
+)
+# Groups that describe the document instead of being part of its text.
+_RTF_SKIPPED_GROUPS = {
+    "fonttbl", "colortbl", "stylesheet", "info", "pict", "object", "header", "headerl",
+    "headerr", "headerf", "footer", "footerl", "footerr", "footerf", "listtable",
+    "listoverridetable", "generator", "themedata", "datastore", "xmlnstbl", "rsidtbl",
+}  # fmt: skip
+_RTF_WORD_TEXT = {
+    "par": "\n", "line": "\n", "sect": "\n", "page": "\n", "row": "\n", "tab": "\t",
+    "cell": " | ", "emdash": "\u2014", "endash": "\u2013", "bullet": "\u2022",
+    "lquote": "\u2018", "rquote": "\u2019", "ldblquote": "\u201c", "rdblquote": "\u201d",
+    "emspace": " ", "enspace": " ",
+}  # fmt: skip
+_RTF_SYMBOL_TEXT = {"~": " ", "_": "-", "\n": "\n", "\r": "\n"}
+
+
+def read_rtf(path: Path) -> str:
+    """The readable text of an RTF file (WordPad, TextEdit, older Word).
+
+    RTF is text with formatting commands between braces and after backslashes.
+    The commands are dropped and the text between them is kept, with a new
+    line for every paragraph. This is not a full RTF reader; tables, for
+    example, come out as lines of cells.
+    """
+    # RTF files are ASCII; other characters are written as \'e9 or \u233?.
+    data = path.read_bytes().decode("latin-1")
+    codepage = "cp1252"
+    declared = re.search(r"\\ansicpg(\d+)", data)
+    if declared:
+        codepage = f"cp{declared.group(1)}"
+    out: list[str] = []
+    pending = bytearray()  # \'xx bytes waiting to be decoded together (two-byte characters)
+    skipping = False  # inside a group whose text is not part of the document
+    fallback = 1  # how many characters after \uN repeat it for old readers
+    to_drop = 0  # of those, how many are still to be dropped
+    stack: list[tuple[bool, int]] = []
+
+    def flush() -> None:
+        if pending:
+            try:
+                out.append(pending.decode(codepage, errors="replace"))
+            except LookupError:
+                out.append(pending.decode("cp1252", errors="replace"))
+            pending.clear()
+
+    for match in _RTF_TOKEN.finditer(data):
+        hex_byte, word, number, symbol, brace, text = match.groups()
+        if hex_byte:
+            if to_drop:
+                to_drop -= 1
+            elif not skipping:
+                pending.append(int(hex_byte, 16))
+            continue
+        flush()
+        if brace == "{":
+            stack.append((skipping, fallback))
+        elif brace == "}":
+            if stack:
+                skipping, fallback = stack.pop()
+            to_drop = 0
+        elif symbol:
+            if symbol == "*":
+                skipping = True  # {\*\something ...}: an extension old readers may ignore
+            elif to_drop:
+                to_drop -= 1
+            elif not skipping:
+                out.append(_RTF_SYMBOL_TEXT.get(symbol, symbol if symbol in "\\{}" else ""))
+        elif word:
+            to_drop = 0
+            if word in _RTF_SKIPPED_GROUPS:
+                skipping = True
+            elif word == "uc":
+                fallback = int(number or 1)
+            elif word == "u" and number:
+                if not skipping:
+                    code = int(number)
+                    out.append(chr(code + 65536 if code < 0 else code))
+                to_drop = fallback
+            elif not skipping:
+                out.append(_RTF_WORD_TEXT.get(word, ""))
+        elif text:
+            text = text.replace("\r", "").replace("\n", "")  # line ends in the file mean nothing
+            if to_drop:
+                text, to_drop = text[to_drop:], max(0, to_drop - len(text))
+            if not skipping:
+                out.append(text)
+    flush()
+    # Two halves of a character outside the basic plane arrive as two \u words.
+    joined = "".join(out).encode("utf-16", "surrogatepass").decode("utf-16", errors="replace")
+    lines = [" ".join(line.split(" ")).strip() for line in joined.split("\n")]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
 # ---------------------------------------------------------------------------

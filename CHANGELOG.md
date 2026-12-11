@@ -27,7 +27,7 @@ First release, published on PyPI as `pocket-agent-ai` (the command is `pocket-ag
 - Stopwords for English, Greek, German, French, Spanish and Italian.
 
 ### Files
-- PDF, DOCX, XLSX, PPTX, ODT, EPUB, HTML, CSV/TSV, subtitles (SRT, VTT), Jupyter notebooks, saved emails (EML), Markdown and other text files.
+- PDF, DOCX, XLSX, PPTX, ODT, EPUB, HTML, CSV/TSV, subtitles (SRT, VTT), Jupyter notebooks, saved emails (EML), Rich Text (RTF), Markdown and other text files.
 - Optional OCR for scanned PDFs: `pip install "pocket-agent-ai[ocr]"` plus Tesseract.
 - Files without text are reported after indexing.
 
