@@ -19,8 +19,10 @@ Or open the double-click app ([installation.md](installation.md#the-desktop-app)
 After that the app opens on the chat. The sidebar lists every agent; **+ New agent** runs steps 4–5 again, **This computer** shows the hardware check and Ollama status. In a chat:
 
 - Answers stream in with numbered sources; click a source to see the passage the model read.
+- **Copy** under a finished answer copies its text to the clipboard.
 - **New topic** forgets the conversation, **Update** reads new and changed files.
 - **Settings** changes the model, purpose, instructions, tools, permission, search options and temperature, and deletes the agent (type its name to confirm; your files are not touched).
+- **Keyboard:** `Ctrl+K` (`Cmd+K` on a Mac) puts the cursor in the question box from anywhere in a chat, and `Esc` closes Settings.
 
 Tools that change files (`append_to_file`) are always refused in the app, as in `web`, because it can't ask you first. Use `chat` for those.
 
@@ -204,6 +206,7 @@ Nothing is re-embedded. The zip holds the settings and the search index but not 
 | `.html`, `.htm` | Scripts and styles are dropped; `<h1>`–`<h6>` become sections |
 | `.csv`, `.tsv` | Every value is labelled with its column name |
 | `.srt`, `.vtt` | Subtitles: only the spoken text is kept, without cue numbers, timings and tags |
+| `.ipynb` | Jupyter notebooks: markdown cells as they are, code cells as code blocks; outputs are skipped |
 | `.md`, `.markdown`, `.txt`, `.text`, `.rst`, `.org`, `.log`, `.tex`, `.json`, `.yaml`, `.yml`, `.xml`, `.ini`, `.toml` | Read as text; markdown headings become sections |
 
 These are skipped: hidden files and folders, other extensions, files over `max_file_mb`, text files with NUL bytes, and symlinks pointing outside the folder. Files that give no text at all are listed after indexing as `No text found in <file>`.

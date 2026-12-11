@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import posixpath
 import re
 import zipfile
@@ -31,7 +32,9 @@ TEXT_EXTENSIONS = {
 # Zip-based formats (and PDF): never checked for "binary" content.
 CONTAINER_EXTENSIONS = {".pdf", ".docx", ".xlsx", ".pptx", ".odt", ".epub"}
 # Files that need some work to get the text out.
-SPECIAL_EXTENSIONS = CONTAINER_EXTENSIONS | {".html", ".htm", ".csv", ".tsv", ".srt", ".vtt"}
+SPECIAL_EXTENSIONS = CONTAINER_EXTENSIONS | {
+    ".html", ".htm", ".csv", ".tsv", ".srt", ".vtt", ".ipynb",
+}  # fmt: skip
 SUPPORTED_EXTENSIONS = TEXT_EXTENSIONS | SPECIAL_EXTENSIONS
 
 # Refuse to unpack a single zip member bigger than this ("zip bomb" guard).
@@ -56,6 +59,8 @@ def read_file(path: Path, ocr: bool = True) -> Pages:
         return [(None, table_to_text(path, delimiter="\t" if suffix == ".tsv" else ","))]
     if suffix in {".srt", ".vtt"}:
         return [(None, read_subtitles(path))]
+    if suffix == ".ipynb":
+        return [(None, read_ipynb(path))]
     if suffix == ".pdf":
         return read_pdf(path, ocr=ocr)
     if suffix == ".docx":
@@ -233,6 +238,46 @@ def table_to_text(path: Path, delimiter: str = ",", rows_per_paragraph: int = 10
     with open(path, encoding="utf-8", errors="replace", newline="") as f:
         rows = list(csv.reader(f, delimiter=delimiter))
     return rows_to_text(rows, rows_per_paragraph)
+
+
+# ---------------------------------------------------------------------------
+# Jupyter notebooks (.ipynb)
+# ---------------------------------------------------------------------------
+
+
+def read_ipynb(path: Path) -> str:
+    """The cells of a notebook in order: markdown as it is, code in fenced blocks.
+
+    Outputs are skipped: they are often images or long tables, and the code
+    and notes around them are what people search for.
+    """
+    notebook = json.loads(path.read_text(encoding="utf-8-sig", errors="replace"))
+    if not isinstance(notebook, dict):
+        raise ValueError("Not a Jupyter notebook")
+    metadata = notebook.get("metadata") or {}
+    language = (metadata.get("kernelspec") or {}).get("language") or (
+        metadata.get("language_info") or {}
+    ).get("name", "")
+    # Notebooks older than format 4 keep their cells inside "worksheets".
+    cells = notebook.get("cells") or [
+        cell for sheet in notebook.get("worksheets") or [] for cell in sheet.get("cells") or []
+    ]
+    parts = []
+    for cell in cells:
+        source = cell.get("source", cell.get("input", ""))
+        text = ("".join(source) if isinstance(source, list) else str(source)).strip()
+        if not text:
+            continue
+        if cell.get("cell_type") == "code":
+            # A longer fence than any run of backticks inside, so the block can't end early.
+            longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+            fence = "`" * max(3, longest + 1)
+            parts.append(f"{fence}{language}\n{text}\n{fence}")
+        elif cell.get("cell_type") == "heading":
+            parts.append("#" * int(cell.get("level", 1)) + " " + text)
+        else:
+            parts.append(text)
+    return "\n\n".join(parts)
 
 
 # ---------------------------------------------------------------------------
