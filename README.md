@@ -29,7 +29,7 @@
 - **Shows its sources:** every answer points to the file, page and section it came from, so you can check it.
 - **Safe by default:** agents only read, only inside their own folder, and every action is logged. Out of the box they cannot change or delete your files.
 - **Easy to set up:** the app checks your computer, picks a model that fits, helps you install Ollama and downloads everything.
-- **Reads your files:** PDF (including scanned, with OCR), Word, Excel, PowerPoint, OpenDocument, EPUB, Markdown, HTML, CSV and plain text.
+- **Reads your files:** PDF (including scanned, with OCR), Word, Excel, PowerPoint, OpenDocument, EPUB, Jupyter notebooks, subtitles (SRT, VTT), Markdown, HTML, CSV and plain text.
 
 If you find it useful, a ⭐ helps other people find it.
 
