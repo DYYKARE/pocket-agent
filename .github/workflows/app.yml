@@ -1,0 +1,120 @@
+# Builds the double-click app for Windows, macOS and Linux with PyInstaller.
+#
+# - On a version tag (git tag v0.2.0 && git push --tags) the apps are attached
+#   to that GitHub release, ready to download.
+# - "Run workflow" on the Actions tab builds them on demand.
+# - Pull requests that change the packaging build them as a check.
+# Every build runs the app's --self-test before it is uploaded.
+#
+# The apps are not signed (that costs money: Apple $99/year, Windows
+# certificates similar), so Windows and macOS show a warning the first time.
+# docs/installation.md explains how to open them anyway.
+name: App
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "packaging/**"
+      - "src/pocket_agent/desktop.py"
+      - "src/pocket_agent/folder_picker.py"
+      - ".github/workflows/app.yml"
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30 # a stuck build stops instead of running for hours
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+            extras: "[desktop]" # a real window (uses Edge WebView2, part of Windows 10/11)
+          - os: macos-latest # Apple Silicon (M1 and newer)
+            name: macos
+            extras: "[desktop]"
+          - os: ubuntu-latest
+            name: linux
+            extras: "" # opens the browser; a window would need GTK or Qt
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: pip install ".${{ matrix.extras }}" pyinstaller
+
+      - name: Check the folder window (tkinter) is available
+        run: python -c "import tkinter; print('tkinter', tkinter.TkVersion)"
+
+      - name: Build
+        run: python packaging/build.py
+
+      # --- self-test: start the packaged app, load its page, use the database ---
+
+      - name: Self-test (Windows)
+        timeout-minutes: 5
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # A windowed .exe has no console: wait for it, then read its log.
+          $env:POCKET_AGENT_HOME = "$env:RUNNER_TEMP\pa-home"
+          $p = Start-Process -FilePath "dist\pocket-agent\pocket-agent.exe" -ArgumentList "--self-test" -Wait -PassThru
+          Get-Content "$env:POCKET_AGENT_HOME\app.log" -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "self-test failed with exit code $($p.ExitCode)" }
+
+      - name: Self-test (macOS)
+        timeout-minutes: 5
+        if: runner.os == 'macOS'
+        run: POCKET_AGENT_HOME="$RUNNER_TEMP/pa-home" dist/pocket-agent.app/Contents/MacOS/pocket-agent --self-test
+
+      - name: Self-test (Linux)
+        timeout-minutes: 5
+        if: runner.os == 'Linux'
+        run: POCKET_AGENT_HOME="$RUNNER_TEMP/pa-home" dist/pocket-agent/pocket-agent --self-test
+
+      # --- package ---
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path dist\pocket-agent -DestinationPath pocket-agent-windows.zip
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: hdiutil create -volname pocket-agent -srcfolder dist/pocket-agent.app -ov -format UDZO pocket-agent-macos.dmg
+
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        run: tar -czf pocket-agent-linux.tar.gz -C dist pocket-agent
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pocket-agent-${{ matrix.name }}
+          path: pocket-agent-${{ matrix.name }}.*
+          if-no-files-found: error
+
+  release:
+    # Only for version tags: attach the three apps to the GitHub release.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to create the release and upload files to it
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: apps
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: apps/*
+          generate_release_notes: true

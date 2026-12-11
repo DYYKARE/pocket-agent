@@ -1,0 +1,39 @@
+# Publishes the website in site/ to GitHub Pages:
+#   https://pocketagent.me (custom domain, set in Settings -> Pages;
+#   a workflow-published site needs no CNAME file)
+#
+# One-time setup on GitHub: Settings -> Pages -> "Build and deployment" ->
+# Source: "GitHub Actions". Then publish with Actions -> Website ->
+# "Run workflow". After that, every change to site/ on main goes live
+# within a minute or two.
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write # to publish the site
+  id-token: write # lets GitHub Pages check this really is the repository's workflow
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

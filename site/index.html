@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>pocket-agent: chat with your files, offline</title>
+  <meta name="description" content="pocket-agent is a free app that answers questions about the files in a folder, using an AI model that runs on your own computer. Nothing is uploaded.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <meta property="og:title" content="pocket-agent">
+  <meta property="og:description" content="Chat with your files, offline. Nothing is uploaded.">
+  <meta property="og:image" content="https://pocketagent.me/images/app-chat.png">
+  <meta property="og:url" content="https://pocketagent.me/">
+  <link rel="canonical" href="https://pocketagent.me/">
+</head>
+<body>
+
+<header class="wrap top">
+  <a class="logo" href="./"><img src="favicon.svg" alt="" width="22" height="22">pocket-agent</a>
+  <nav>
+    <a class="wide-only" href="#how">How it works</a>
+    <a href="https://github.com/antwnakys/pocket-agent">GitHub</a>
+    <a href="download.html">Download</a>
+  </nav>
+</header>
+
+<main>
+
+  <div class="wrap hero">
+    <div>
+      <h1>Chat with your files, offline</h1>
+      <p class="intro">
+        pocket-agent reads a folder on your computer (PDFs, Word files,
+        spreadsheets, notes) and answers your questions about it. The AI
+        model runs on your own machine, so your files never get uploaded
+        anywhere.
+      </p>
+      <p>Every answer says which file it came from, so you can check it.</p>
+      <div class="buttons">
+        <a class="button" href="download.html">Download</a>
+        <a class="button plain" href="https://github.com/antwnakys/pocket-agent">Source code</a>
+      </div>
+      <p class="muted" style="margin-top:1rem">Free and open source. Windows, macOS and Linux.</p>
+    </div>
+    <div>
+      <figure class="screenshot">
+        <img src="images/app-chat.png" width="1100" height="720"
+             alt="The pocket-agent app answering “How often should I descale the coffee machine?” with a short answer and numbered sources from the manual.">
+      </figure>
+      <p class="caption">Asking a coffee machine manual a question.</p>
+    </div>
+  </div>
+
+  <section id="how">
+    <div class="wrap cols">
+      <div>
+        <h2>How it works</h2>
+        <ol>
+          <li>Pick a folder with the files you want to ask about.</li>
+          <li>pocket-agent reads them once and builds a search index on your
+              disk. After that it only re-reads files that changed.</li>
+          <li>Ask a question. It finds the parts of your files that match,
+              and the model writes an answer from those parts, with numbered
+              sources.</li>
+        </ol>
+        <p>If the answer isn't in your files, it tells you that instead of
+           making something up.</p>
+      </div>
+      <div>
+        <h2>An example</h2>
+        <div class="answer">
+          <p><strong>How often should the coffee machine be descaled?</strong></p>
+          <p>Every 2 months, or every month in a hard-water area. Run one cycle
+             with 1 part white vinegar to 2 parts water, then two with clean
+             water [1]. A blinking red light also means it's time [2].</p>
+          <p class="sources">[1] coffee-machine-manual.md › Descaling<br>
+                             [2] coffee-machine-manual.md › Troubleshooting</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap cols">
+      <div>
+        <h2>Setting it up</h2>
+        <p>Running AI locally usually means a lot of terminal commands, so the
+           app does the setup for you. It checks how much memory and disk space
+           your computer has, suggests a model that will run well on it, helps
+           you install <a href="https://ollama.com">Ollama</a> (the free program
+           that runs the model), downloads the model and reads your folder.</p>
+        <p>You need internet once, for the model download (2 to 5 GB).
+           After that it works offline.</p>
+      </div>
+      <div>
+        <figure class="screenshot">
+          <img src="images/app-setup.png" width="1100" height="720" loading="lazy"
+               alt="The first setup step: a table with the computer's processor, memory, graphics and free disk space, and a recommended model.">
+        </figure>
+        <p class="caption">The first setup step.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap cols">
+      <div>
+        <h2>Is it safe?</h2>
+        <p>I wanted something I could point at my own files without worrying
+           about it, so by default it can only read:</p>
+        <ul>
+          <li>It can't delete files. There's no delete option at all.</li>
+          <li>It doesn't change files unless you allow it, and even then it
+              asks you before every change.</li>
+          <li>It can only see the folder you give it.</li>
+          <li>Everything it tries to do with your files is written to a log.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>What files it reads</h2>
+        <p>PDF, Word (<code>.docx</code>), Excel (<code>.xlsx</code>),
+           PowerPoint (<code>.pptx</code>), OpenDocument, EPUB, HTML, CSV,
+           Markdown, plain text, JSON and YAML. Scanned PDFs work too if you
+           install the optional text recognition.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap cols faq">
+      <div>
+        <h3>Is it free?</h3>
+        <p>Yes. It's open source under the MIT licence, and Ollama and the
+           models are free too. No account needed.</p>
+        <h3>What computer do I need?</h3>
+        <p>Windows 10/11, a Mac with Apple Silicon (M1 or newer), or Linux.
+           8 GB of RAM works, 16 GB gives better answers.</p>
+      </div>
+      <div>
+        <h3>Is it as good as ChatGPT?</h3>
+        <p>Not for general questions, the local models are smaller. For
+           questions about your own documents it works well, because it answers
+           from the text it found and shows you where.</p>
+        <h3>Can I use it from the terminal?</h3>
+        <p>Yes, everything in the app is also a command. See the
+           <a href="https://github.com/antwnakys/pocket-agent#readme">README</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Try it</h2>
+      <p>The download page picks the right version for your computer.</p>
+      <div class="buttons"><a class="button" href="download.html">Download pocket-agent</a></div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Made by <a href="https://github.com/antwnakys">antwnakys</a> · MIT licence</span>
+    <span><a href="https://github.com/antwnakys/pocket-agent">GitHub</a> ·
+          <a href="https://github.com/antwnakys/pocket-agent/issues">Report a problem</a></span>
+  </div>
+</footer>
+
+</body>
+</html>

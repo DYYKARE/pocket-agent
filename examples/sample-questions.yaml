@@ -1,0 +1,36 @@
+# Questions with known answers for the sample folder.
+# Try:  pocket-agent eval demo examples/sample-questions.yaml
+#       pocket-agent eval demo examples/sample-questions.yaml --answers
+- question: How often should I descale the coffee machine?
+  expect_source: coffee-machine-manual.md › BrewMate 300 — User Manual › Descaling
+  expect_answer: 2 months
+
+- question: What does a blinking red light mean?
+  expect_source: Troubleshooting
+  expect_answer: descal
+
+- question: How much ground coffee do I use per cup?
+  expect_source: Getting started
+  expect_answer: 7 g
+
+- question: What do I need for the lentil soup?
+  expect_source: recipes/lentil-soup.md
+  expect_answer: lentils
+
+- question: How long does the lentil soup simmer?
+  expect_source: lentil-soup.md › Simple lentil soup (serves 4) › Method
+  expect_answer: 40 minutes
+
+- question: When is the weekly team meeting?
+  expect_source: team-notes.txt
+  expect_answer: Tuesday
+
+- question: When can I take a taxi on expenses?
+  expect_source: team-notes.txt
+  expect_answer: "22:00"
+
+- question: What is the capital of Peru?
+  expect_not_found: true
+
+- question: Who won the football world cup in 1998?
+  expect_not_found: true
