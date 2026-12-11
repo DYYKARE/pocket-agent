@@ -111,6 +111,61 @@ def test_ocr_is_skipped_when_not_installed_or_turned_off(tmp_path, monkeypatch):
     assert readers.read_file(path, ocr=False) == [(1, "")]
 
 
+def test_srt_keeps_only_the_spoken_text(tmp_path):
+    path = tmp_path / "lecture.srt"
+    path.write_text(
+        "\ufeff1\r\n00:00:01,000 --> 00:00:04,000\r\n<i>Welcome</i> to the course.\r\n\r\n"
+        "2\r\n00:00:04,500 --> 00:00:08,000\r\n{\\an8}Today we cover\r\n"
+        "pump <b>maintenance</b>.\r\n\r\n"
+        "3\r\n00:00:08,500 --> 00:00:10,000\r\n2024 was a busy year.\r\n",
+        encoding="utf-8",
+        newline="",  # write the \r\n as given; text mode on Windows would make it \r\r\n
+    )
+    [(page, text)] = readers.read_file(path)
+    assert page is None
+    assert text == "Welcome to the course. Today we cover pump maintenance. 2024 was a busy year."
+
+
+def test_vtt_drops_the_header_notes_styles_and_cue_names(tmp_path):
+    path = tmp_path / "talk.vtt"
+    path.write_text(
+        "WEBVTT - Safety talk\nKind: captions\n\n"
+        "NOTE\nThis file was checked by hand.\n\n"
+        "STYLE\n::cue { color: yellow }\n\n"
+        "intro\n00:01.000 --> 00:04.000 align:start position:10%\n"
+        "<v Maria>Wear <c.loud>gloves</c> at all times.\n\n"
+        "01:00:04.500 --> 01:00:08.000\nReplace the filter<00:00:06.000> every 500 hours.\n",
+        encoding="utf-8",
+    )
+    [(_, text)] = readers.read_file(path)
+    assert text == "Wear gloves at all times. Replace the filter every 500 hours."
+
+
+def test_subtitles_become_paragraphs_and_repeated_lines_are_kept_once(tmp_path):
+    path = tmp_path / "long.srt"
+    lines = ["line 1", "line 1", *(f"line {n}" for n in range(2, 13))]
+    path.write_text(
+        "\n\n".join(
+            f"{n}\n00:00:{n:02},000 --> 00:00:{n:02},900\n{line}" for n, line in enumerate(lines, 1)
+        ),
+        encoding="utf-8",
+    )
+    paragraphs = readers.read_subtitles(path).split("\n\n")
+    assert paragraphs == [
+        " ".join(f"line {n}" for n in range(1, 11)),
+        "line 11 line 12",
+    ]
+    assert readers.read_subtitles(path, cues_per_paragraph=12).count("\n\n") == 0
+
+
+def test_subtitle_files_are_indexed(config, docs):
+    (docs / "talk.srt").write_text(
+        "1\n00:00:01,000 --> 00:00:04,000\nPump pressure is 3 bar.\n", encoding="utf-8"
+    )
+    assert ".srt" in readers.SUPPORTED_EXTENSIONS and ".vtt" in readers.SUPPORTED_EXTENSIONS
+    assert "talk.srt" in ingest.ingest(config, embed_fn=fake_embed).added
+
+
 def test_old_imports_from_ingest_still_work():
     assert ingest.read_file is readers.read_file
     assert ".xlsx" in ingest.SUPPORTED_EXTENSIONS

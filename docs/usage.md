@@ -203,6 +203,7 @@ Nothing is re-embedded. The zip holds the settings and the search index but not 
 | `.epub` | Chapters in reading order; the table of contents is skipped |
 | `.html`, `.htm` | Scripts and styles are dropped; `<h1>`–`<h6>` become sections |
 | `.csv`, `.tsv` | Every value is labelled with its column name |
+| `.srt`, `.vtt` | Subtitles: only the spoken text is kept, without cue numbers, timings and tags |
 | `.md`, `.markdown`, `.txt`, `.text`, `.rst`, `.org`, `.log`, `.tex`, `.json`, `.yaml`, `.yml`, `.xml`, `.ini`, `.toml` | Read as text; markdown headings become sections |
 
 These are skipped: hidden files and folders, other extensions, files over `max_file_mb`, text files with NUL bytes, and symlinks pointing outside the folder. Files that give no text at all are listed after indexing as `No text found in <file>`.
