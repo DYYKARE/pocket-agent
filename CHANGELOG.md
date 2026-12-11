@@ -17,7 +17,7 @@ First release, published on PyPI as `pocket-agent-ai` (the command is `pocket-ag
 - `update` with `--watch`; `chat` and `ask --update` notice changed files.
 - `export` / `import` to move an agent, with its index, to another computer.
 - `eval` to score retrieval (hit rate, MRR, not-found) against questions with known answers.
-- `doctor`, `list`, `log`, `delete`, `version`.
+- `doctor`, `list` (`--json` for scripts), `log`, `delete`, `version`.
 
 ### Retrieval
 - Chunks follow headings and paragraphs; citations show file, page and section.

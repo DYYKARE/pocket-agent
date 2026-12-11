@@ -231,10 +231,19 @@ Every zip entry is checked before anything is written. Absolute paths, `..`, lin
 ### `list`
 
 ```text
-pocket-agent list
+pocket-agent list [--json]
 ```
 
 Prints a table: name, folder, model, permission, number of indexed files. Agents with an unreadable config show `broken config: <error>`. Always exits `0`.
+
+With `--json` it prints a list for scripts instead, `[]` when there are no agents:
+
+```json
+[
+  {"name": "notes", "folder": "/home/me/notes", "model": "llama3.2", "permission": "read", "files": 12},
+  {"name": "old", "error": "<why the config can't be read>"}
+]
+```
 
 ---
 

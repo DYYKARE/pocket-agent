@@ -102,9 +102,16 @@ def doctor() -> None:
 
 
 @app.command("list")
-def list_command() -> None:
+def list_command(
+    json_output: bool = typer.Option(False, "--json", help="Print the agents as JSON."),
+) -> None:
     """Show all agents."""
     names = cfg.list_agents()
+    if json_output:
+        import json
+
+        print(json.dumps([agent_summary(name) for name in names], indent=2, ensure_ascii=False))
+        return
     if not names:
         console.print("No agents yet. Create one with: [bold]pocket-agent new[/bold]")
         return
@@ -117,6 +124,21 @@ def list_command() -> None:
             continue
         table.add_row(c.name, c.folder, c.model, c.permission, str(len(indexed_files(c))))
     console.print(table)
+
+
+def agent_summary(name: str) -> dict:
+    """One agent as `list --json` prints it; a config that can't be read gives its error."""
+    try:
+        c = cfg.load_config(name)
+    except Exception as error:
+        return {"name": name, "error": str(error)}
+    return {
+        "name": c.name,
+        "folder": c.folder,
+        "model": c.model,
+        "permission": c.permission,
+        "files": len(indexed_files(c)),
+    }
 
 
 @app.command()

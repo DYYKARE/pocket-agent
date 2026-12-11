@@ -1,5 +1,7 @@
 """Run the real CLI commands, with Ollama replaced by fakes."""
 
+import json
+
 import pytest
 from typer.testing import CliRunner
 
@@ -148,6 +150,32 @@ def test_doctor(fake_ollama, docs):
 def test_doctor_reports_ollama_down(ollama_down):
     result = runner.invoke(app, ["doctor"])
     assert result.exit_code == 1 and "Can't reach Ollama" in result.output
+
+
+def test_list_json(fake_ollama, docs):
+    result = runner.invoke(app, ["list", "--json"])
+    assert result.exit_code == 0 and json.loads(result.output) == []
+
+    runner.invoke(app, ["new"], input=wizard_input("notes", docs))
+    broken = cfg.agent_dir("broken")
+    broken.mkdir(parents=True)
+    (broken / "agent.yaml").write_text("name: [unclosed", encoding="utf-8")
+
+    result = runner.invoke(app, ["list", "--json"])
+    assert result.exit_code == 0, result.output
+    broken_agent, notes = json.loads(result.output)
+    assert notes == {
+        "name": "notes",
+        "folder": str(docs),
+        "model": cfg.load_config("notes").model,
+        "permission": cfg.load_config("notes").permission,
+        "files": 2,
+    }
+    assert broken_agent["name"] == "broken" and broken_agent["error"]
+    assert set(broken_agent) == {"name", "error"}
+
+    # Without the option the table is still printed.
+    assert "broken config" in runner.invoke(app, ["list"]).output
 
 
 def test_list_ask_update_delete(fake_ollama, docs):
