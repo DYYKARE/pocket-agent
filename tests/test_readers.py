@@ -7,6 +7,7 @@ check that our small standard-library readers understand real files.
 
 import json
 import zipfile
+from email.message import EmailMessage
 from pathlib import Path
 
 import pytest
@@ -110,6 +111,59 @@ def test_ocr_is_skipped_when_not_installed_or_turned_off(tmp_path, monkeypatch):
     assert readers.read_file(path) == [(1, "")]
     monkeypatch.setattr(readers, "ocr_available", lambda: True)
     assert readers.read_file(path, ocr=False) == [(1, "")]
+
+
+def test_eml_starts_with_the_headers_then_the_plain_text(tmp_path):
+    message = EmailMessage()
+    message["From"] = "Maria Souza <maria@example.com>"
+    message["To"] = "team@example.com"
+    message["Date"] = "Mon, 02 Mar 2026 09:15:00 +0000"
+    message["Subject"] = "Pump café maintenance"
+    message.set_content("Hello,\n\nThe filter is replaced every 500 hours.\n")
+    path = tmp_path / "plain.eml"
+    path.write_bytes(message.as_bytes())
+    [(page, text)] = readers.read_file(path)
+    assert page is None
+    assert text == (
+        "From: Maria Souza <maria@example.com>\n"
+        "To: team@example.com\n"
+        "Date: Mon, 02 Mar 2026 09:15:00 +0000\n"
+        "Subject: Pump café maintenance\n\n"
+        "Hello,\n\nThe filter is replaced every 500 hours."
+    )
+
+
+def test_eml_with_only_html_becomes_markdown_and_attachments_are_skipped(tmp_path):
+    message = EmailMessage()
+    message["From"] = "maria@example.com"
+    message["Subject"] = "Report"
+    message.set_content("<h1>Results</h1><p>Pressure is <b>3 bar</b>.</p>", subtype="html")
+    message.add_attachment(b"SECRET-ATTACHMENT", maintype="application", subtype="octet-stream")
+    message.add_attachment("attached notes", filename="notes.txt")
+    path = tmp_path / "report.eml"
+    path.write_bytes(message.as_bytes())
+    text = readers.read_eml(path)
+    assert text.startswith("From: maria@example.com\nSubject: Report\n\n")
+    assert "# Results" in text and "3 bar" in text and "<p>" not in text
+    assert "SECRET-ATTACHMENT" not in text and "attached notes" not in text
+
+
+def test_eml_prefers_the_plain_part_over_html(tmp_path):
+    message = EmailMessage()
+    message["Subject"] = "Both"
+    message.set_content("The plain version.")
+    message.add_alternative("<p>The <i>HTML</i> version.</p>", subtype="html")
+    path = tmp_path / "both.eml"
+    path.write_bytes(message.as_bytes())
+    assert readers.read_eml(path) == "Subject: Both\n\nThe plain version."
+
+
+def test_emails_are_indexed(config, docs):
+    message = EmailMessage()
+    message["Subject"] = "Pump"
+    message.set_content("Pump pressure is 3 bar.")
+    (docs / "pump.eml").write_bytes(message.as_bytes())
+    assert "pump.eml" in ingest.ingest(config, embed_fn=fake_embed).added
 
 
 def write_notebook(path, cells, **top):
